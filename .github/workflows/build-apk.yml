@@ -1,0 +1,64 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: 'Путь к проекту для standalone APK (пусто = редактор ARTEX)'
+        required: false
+        default: ''
+      app_name:
+        description: 'Название приложения'
+        required: false
+        default: 'ARTEX'
+      package_name:
+        description: 'Package ID'
+        required: false
+        default: 'com.artemforand.artex'
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK & build-tools
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
+
+      - name: Setup Rust & cargo-ndk
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - run: cargo install cargo-ndk
+
+      - name: Run tests
+        run: cargo test
+
+      - name: Build APK
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/26.3.11579264
+        run: |
+          chmod +x build-apk.sh
+          ARGS=(--name "${{ inputs.app_name || 'ARTEX' }}" --pkg "${{ inputs.package_name || 'com.artemforand.artex' }}")
+          if [ -n "${{ inputs.project }}" ]; then
+            ARGS+=(--project "${{ inputs.project }}")
+          fi
+          ./build-apk.sh "${ARGS[@]}"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app_name || 'ARTEX' }}-apk
+          path: '*.apk'
