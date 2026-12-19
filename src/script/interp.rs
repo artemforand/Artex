@@ -1,7 +1,7 @@
 //! Подстановка `{выражение}` в тексты: `Счёт: {score}`, `{hp * 2}`, `{name:upper()}`.
 //! Вычисляется Lua в глобальном окружении, поэтому работает с любыми глобальными
 //! переменными проекта — и в редакторе, и во время игры. `{{` и `}}` — обычные скобки.
-use crate::lua::ffi::LUA_TNIL;
+use crate::lua::ffi::{lua_next, LUA_TBOOLEAN, LUA_TNIL, LUA_TNUMBER, LUA_TSTRING, LUA_TTABLE};
 use crate::lua::pp::preprocess;
 use crate::lua::L;
 use std::collections::HashMap;
@@ -89,6 +89,68 @@ pub struct Interp {
     cache: HashMap<String, Option<c_int>>,
 }
 
+/// Форматирует значение на стеке Lua (включая таблицы рекурсивно с защитой от циклов) для подстановки в текст `{...}`.
+pub fn format_lua_value(l: L, idx: c_int, depth: u8) -> String {
+    let abs = if idx < 0 { l.top() + idx + 1 } else { idx };
+    if l.ty(abs) != LUA_TTABLE {
+        return l.display(abs);
+    }
+    if depth >= 3 {
+        return "{…}".into();
+    }
+    let len = l.raw_len(abs);
+    let mut seq = Vec::new();
+    for i in 1..=(len.min(32) as i64) {
+        l.raw_geti(abs, i);
+        let v = format_lua_value(l, -1, depth + 1);
+        l.pop(1);
+        seq.push(v);
+    }
+    let mut kv = Vec::new();
+    l.push_nil();
+    let mut count = 0usize;
+    while unsafe { lua_next(l.0, abs) } != 0 {
+        let is_seq_key = l.ty(-2) == LUA_TNUMBER && l.is_integer(-2) && {
+            let k = l.to_int(-2);
+            k >= 1 && (k as usize) <= len
+        };
+        if !is_seq_key {
+            count += 1;
+            if count <= 16 {
+                let k = match l.ty(-2) {
+                    LUA_TSTRING => l.to_str(-2).unwrap_or_default(),
+                    LUA_TNUMBER | LUA_TBOOLEAN => l.display(-2),
+                    _ => "[?]".into(),
+                };
+                let v = format_lua_value(l, -1, depth + 1);
+                kv.push(format!("{k} = {v}"));
+            }
+        }
+        l.pop(1);
+        if count > 24 {
+            l.pop(1);
+            break;
+        }
+    }
+    if len > 32 {
+        seq.push("…".into());
+    }
+    if count > 16 {
+        kv.push("…".into());
+    }
+    if kv.is_empty() {
+        if seq.is_empty() {
+            "{}".into()
+        } else {
+            seq.join(", ")
+        }
+    } else if seq.is_empty() {
+        format!("{{{}}}", kv.join(", "))
+    } else {
+        format!("{{{}, {}}}", seq.join(", "), kv.join(", "))
+    }
+}
+
 const EXPR_LIMIT: c_int = 300_000;
 
 impl Interp {
@@ -131,7 +193,11 @@ impl Interp {
             Some(r) => *r,
             None => {
                 let code = format!("return {}", preprocess(expr));
-                let r = if l.load(&code, "=выражение").is_ok() { Some(l.new_ref()) } else { None };
+                let r = if l.load(&code, "=выражение").is_ok() {
+                    Some(l.new_ref())
+                } else {
+                    None
+                };
                 self.cache.insert(expr.to_string(), r);
                 r
             }
@@ -141,9 +207,17 @@ impl Interp {
             return None;
         }
         let nil = l.ty(-1) == LUA_TNIL;
-        let s = l.display(-1);
+        let s = if nil {
+            String::new()
+        } else {
+            format_lua_value(l, -1, 0)
+        };
         l.pop(1);
-        if nil { None } else { Some(s) }
+        if nil {
+            None
+        } else {
+            Some(s)
+        }
     }
 }
 
@@ -154,7 +228,14 @@ mod tests {
 
     #[test]
     fn parse() {
-        assert_eq!(segments("a {x} b"), vec![Seg::Lit("a ".into()), Seg::Expr("x".into()), Seg::Lit(" b".into())]);
+        assert_eq!(
+            segments("a {x} b"),
+            vec![
+                Seg::Lit("a ".into()),
+                Seg::Expr("x".into()),
+                Seg::Lit(" b".into())
+            ]
+        );
         assert_eq!(segments("{{x}} {}"), vec![Seg::Lit("{x} {}".into())]);
         assert_eq!(segments("{ t[\"}\"] }"), vec![Seg::Expr("t[\"}\"]".into())]);
         assert_eq!(segments("открыта {"), vec![Seg::Lit("открыта {".into())]);
@@ -163,15 +244,25 @@ mod tests {
     #[test]
     fn render() {
         let lua = Lua::new();
-        lua.do_string("score = 5 name = 'Аня' ratio = 7 / 2 flag = true", "t").unwrap();
+        lua.do_string("score = 5 name = 'Аня' ratio = 7 / 2 flag = true", "t")
+            .unwrap();
         let mut it = Interp::default();
         assert_eq!(it.render(*lua, "Счёт: {score}, {name}!"), "Счёт: 5, Аня!");
-        assert_eq!(it.render(*lua, "{score * 2} {score += 1}"), "10 {score += 1}");
-        assert_eq!(it.render(*lua, "{ratio} {flag} {math.floor(ratio)}"), "3.5 true 3");
+        assert_eq!(
+            it.render(*lua, "{score * 2} {score += 1}"),
+            "10 {score += 1}"
+        );
+        assert_eq!(
+            it.render(*lua, "{ratio} {flag} {math.floor(ratio)}"),
+            "3.5 true 3"
+        );
         assert_eq!(it.render(*lua, "{nope} {1 +}"), "{nope} {1 +}");
         assert_eq!(it.render(*lua, "{name .. '!'}"), "Аня!");
         lua.do_string("score = 6", "t").unwrap();
         assert_eq!(it.render(*lua, "{score}"), "6");
-        assert_eq!(it.render(*lua, "{(function() while true do end end)()}"), "{(function() while true do end end)()}");
+        assert_eq!(
+            it.render(*lua, "{(function() while true do end end)()}"),
+            "{(function() while true do end end)()}"
+        );
     }
 }

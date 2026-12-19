@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use crate::core::hash::FastMap;
 use std::rc::Rc;
 
 /// Картинка (RGBA с предумножением): загружается напрямую из `.png` (с поддержкой `.rgba` как фолбэк).
@@ -79,7 +79,10 @@ fn axis_weights(src: usize, dst: usize) -> Vec<Vec<(usize, u32)>> {
             }
         }
         let sum: f64 = taps.iter().map(|t| t.1).sum();
-        let mut q: Vec<(usize, u32)> = taps.iter().map(|&(k, w)| (k, (w / sum * 65536.0).round() as u32)).collect();
+        let mut q: Vec<(usize, u32)> = taps
+            .iter()
+            .map(|&(k, w)| (k, (w / sum * 65536.0).round() as u32))
+            .collect();
         let got: i64 = q.iter().map(|t| t.1 as i64).sum();
         let big = (0..q.len()).max_by_key(|&j| q[j].1).unwrap_or(0);
         q[big].1 = (q[big].1 as i64 + 65536 - got).max(0) as u32;
@@ -110,7 +113,8 @@ impl Img {
                     b += ((p >> 16) & 255) * wt;
                     a += (p >> 24) * wt;
                 }
-                tmp[y * dw + x] = (r >> 16) | ((g >> 16) << 8) | ((b >> 16) << 16) | ((a >> 16) << 24);
+                tmp[y * dw + x] =
+                    (r >> 16) | ((g >> 16) << 8) | ((b >> 16) << 16) | ((a >> 16) << 24);
             }
         }
         // вертикальный проход
@@ -125,10 +129,16 @@ impl Img {
                     b += ((p >> 16) & 255) * wt;
                     a += (p >> 24) * wt;
                 }
-                px[y * dw + x] = (r >> 16) | ((g >> 16) << 8) | ((b >> 16) << 16) | ((a >> 16) << 24);
+                px[y * dw + x] =
+                    (r >> 16) | ((g >> 16) << 8) | ((b >> 16) << 16) | ((a >> 16) << 24);
             }
         }
-        Img { w, h, px, opaque: self.opaque }
+        Img {
+            w,
+            h,
+            px,
+            opaque: self.opaque,
+        }
     }
 
     pub fn bytes(&self) -> usize {
@@ -147,8 +157,8 @@ const SCALED_MAX_PIXELS: i64 = 4_000_000;
 
 #[derive(Default)]
 pub struct ImageCache {
-    map: HashMap<String, Rc<Img>>,
-    scaled: HashMap<(String, i32, i32), Scaled>,
+    map: FastMap<String, Rc<Img>>,
+    scaled: FastMap<(String, i32, i32), Scaled>,
     scaled_bytes: usize,
     tick: u64,
 }
@@ -170,10 +180,17 @@ impl ImageCache {
     /// Убрать из кэша одну картинку (например, файл был перезаписан).
     pub fn forget_path(&mut self, path: &str) {
         self.map.remove(path);
-        let keys: Vec<_> = self.scaled.keys().filter(|k| k.0 == path).cloned().collect();
+        let keys: Vec<_> = self
+            .scaled
+            .keys()
+            .filter(|k| k.0 == path)
+            .cloned()
+            .collect();
         for k in keys {
             if let Some(s) = self.scaled.remove(&k) {
-                self.scaled_bytes = self.scaled_bytes.saturating_sub(s.img.map_or(0, |i| i.bytes()));
+                self.scaled_bytes = self
+                    .scaled_bytes
+                    .saturating_sub(s.img.map_or(0, |i| i.bytes()));
             }
         }
     }
@@ -195,9 +212,18 @@ impl ImageCache {
         });
         self.scaled_bytes = self.scaled_bytes.saturating_sub(freed);
         while self.scaled_bytes > SCALED_BUDGET {
-            let Some(old) = self.scaled.iter().min_by_key(|(_, s)| s.seen).map(|(k, _)| k.clone()) else { break };
+            let Some(old) = self
+                .scaled
+                .iter()
+                .min_by_key(|(_, s)| s.seen)
+                .map(|(k, _)| k.clone())
+            else {
+                break;
+            };
             if let Some(s) = self.scaled.remove(&old) {
-                self.scaled_bytes = self.scaled_bytes.saturating_sub(s.img.map_or(0, |i| i.bytes()));
+                self.scaled_bytes = self
+                    .scaled_bytes
+                    .saturating_sub(s.img.map_or(0, |i| i.bytes()));
             }
         }
     }
@@ -228,7 +254,13 @@ impl ImageCache {
                 return None;
             }
         } else {
-            self.scaled.insert(key.clone(), Scaled { img: None, seen: tick });
+            self.scaled.insert(
+                key.clone(),
+                Scaled {
+                    img: None,
+                    seen: tick,
+                },
+            );
             return None;
         }
         let im = Rc::new(src.scaled(w, h));

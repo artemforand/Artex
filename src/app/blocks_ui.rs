@@ -4,7 +4,7 @@ use super::ui::THEME;
 use super::App;
 use crate::core::types::{Color, Rect};
 use crate::gfx::canvas::Canvas;
-use crate::scene::blocks::{self, Block, BlockCat, BlockKind, FT, ALL_BLOCKS};
+use crate::scene::blocks::{self, Block, BlockCat, BlockKind, ALL_BLOCKS, FT};
 
 fn cat_color(c: BlockCat) -> Color {
     match c {
@@ -47,22 +47,47 @@ const MAX_W: f32 = 320.0;
 
 /// Грубая ширина строки в единицах интерфейса (без доступа к шрифту).
 fn est_w(s: &str, size: f32) -> f32 {
-    s.chars().map(|c| if c.is_ascii() { 0.68 } else { 0.82 }).sum::<f32>() * size
+    s.chars()
+        .map(|c| if c.is_ascii() { 0.68 } else { 0.82 })
+        .sum::<f32>()
+        * size
 }
 
 /// Что сейчас делает палец на холсте Blueprint.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BpDrag {
     Pan,
-    Node { id: u32, gx: f32, gy: f32 },
+    Node {
+        id: u32,
+        gx: f32,
+        gy: f32,
+    },
     /// Тянем провод от выхода: exec (`data == false`, `slot` — номер выхода) или данных.
-    Wire { from: u32, slot: u8, data: bool },
+    Wire {
+        from: u32,
+        slot: u8,
+        data: bool,
+    },
     /// Нажали на пин: короткий тап отключает провод, движение — тянет его.
-    PinPress { id: u32, slot: u8, data: bool, input: bool },
-    ChipPress { id: u32, field: u8 },
-    DelPress { id: u32 },
-    SeqAdd { id: u32 },
-    SeqSub { id: u32 },
+    PinPress {
+        id: u32,
+        slot: u8,
+        data: bool,
+        input: bool,
+    },
+    ChipPress {
+        id: u32,
+        field: u8,
+    },
+    DelPress {
+        id: u32,
+    },
+    SeqAdd {
+        id: u32,
+    },
+    SeqSub {
+        id: u32,
+    },
 }
 
 struct Lay {
@@ -83,30 +108,72 @@ fn shown_outs(b: &Block) -> Vec<String> {
                 vec!["True".into(), "False".into(), "Дальше".into()]
             }
         }
-        BlockKind::Sequence => (0..b.out_count()).map(|i| format!("Выход {}", i + 1)).collect(),
-        k => blocks::exec_outs(k).iter().map(|s| (*s).to_string()).collect(),
+        BlockKind::Sequence => (0..b.out_count())
+            .map(|i| format!("Выход {}", i + 1))
+            .collect(),
+        k => blocks::exec_outs(k)
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect(),
     }
 }
 
 fn lay(b: &Block) -> Lay {
     let pure = blocks::is_pure(b.kind);
     let outs = shown_outs(b).len();
-    let exec_rows = if pure { 1 } else if blocks::has_exec_in(b.kind) { outs.max(1) } else { outs };
+    let exec_rows = if pure {
+        1
+    } else if blocks::has_exec_in(b.kind) {
+        outs.max(1)
+    } else {
+        outs
+    };
     let fl = blocks::fields(b.kind);
-    let fields: Vec<(blocks::Field, f32)> = fl.into_iter().enumerate().map(|(i, f)| (f, HDR + (exec_rows + i) as f32 * ROW)).collect();
+    let fields: Vec<(blocks::Field, f32)> = fl
+        .into_iter()
+        .enumerate()
+        .map(|(i, f)| (f, HDR + (exec_rows + i) as f32 * ROW))
+        .collect();
     let extra_ctrl = if b.kind == BlockKind::Sequence { 1 } else { 0 };
     let rows = exec_rows + fields.len() + extra_ctrl;
     // ширина считается по содержимому: подписи полей не обрезаются, заголовок помещается целиком
-    let lab = fields.iter().filter(|(f, _)| f.ft != FT::Param).map(|(f, _)| est_w(f.label, 10.5)).fold(0.0f32, f32::max) + 24.0;
-    let val_min = if b.kind == BlockKind::DCompare { 150.0 } else { 104.0 };
-    let base = if b.kind == BlockKind::DCompare { COMPARE_W } else if pure { PURE_W } else { NODE_W };
-    let mut w = base.max(lab + val_min).max(est_w(b.kind.title(), 11.5) + 50.0);
+    let lab = fields
+        .iter()
+        .filter(|(f, _)| f.ft != FT::Param)
+        .map(|(f, _)| est_w(f.label, 10.5))
+        .fold(0.0f32, f32::max)
+        + 24.0;
+    let val_min = if b.kind == BlockKind::DCompare {
+        150.0
+    } else {
+        104.0
+    };
+    let base = if b.kind == BlockKind::DCompare {
+        COMPARE_W
+    } else if pure {
+        PURE_W
+    } else {
+        NODE_W
+    };
+    let mut w = base
+        .max(lab + val_min)
+        .max(est_w(b.kind.title(), 11.5) + 50.0);
     // порты с названиями («Тело», «Готово»…) справа не должны наезжать на заголовок/поля
-    let out_w = shown_outs(b).iter().map(|s| est_w(s, 10.5)).fold(0.0f32, f32::max) + 24.0;
+    let out_w = shown_outs(b)
+        .iter()
+        .map(|s| est_w(s, 10.5))
+        .fold(0.0f32, f32::max)
+        + 24.0;
     if exec_rows > 0 && fields.is_empty() {
         w = w.max(out_w + 60.0);
     }
-    Lay { lab, w: w.min(MAX_W), h: HDR + rows as f32 * ROW + 6.0, fields, exec_rows }
+    Lay {
+        lab,
+        w: w.min(MAX_W),
+        h: HDR + rows as f32 * ROW + 6.0,
+        fields,
+        exec_rows,
+    }
 }
 
 /// Перенос по словам под ширину `maxw` (по реальным размерам шрифта).
@@ -114,7 +181,11 @@ fn wrap_text(cv: &mut Canvas, text: &str, size: f32, maxw: f32) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     for word in text.split_whitespace() {
-        let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+        let cand = if cur.is_empty() {
+            word.to_string()
+        } else {
+            format!("{cur} {word}")
+        };
         if !cur.is_empty() && cv.text_width(&cand, size) > maxw {
             out.push(std::mem::take(&mut cur));
             cur = word.to_string();
@@ -167,7 +238,15 @@ fn wire(cv: &mut Canvas, a: (f32, f32), b: (f32, f32), width: f32, col: Color, k
 }
 
 fn exec_pin(cv: &mut Canvas, p: (f32, f32), r: f32, linked: bool) {
-    cv.fill_rect_rot(p.0 - r, p.1 - r, r * 2.0, r * 2.0, Color::WHITE, [0.0; 4], 45.0);
+    cv.fill_rect_rot(
+        p.0 - r,
+        p.1 - r,
+        r * 2.0,
+        r * 2.0,
+        Color::WHITE,
+        [0.0; 4],
+        45.0,
+    );
     if !linked {
         let q = r * 0.55;
         cv.fill_rect_rot(p.0 - q, p.1 - q, q * 2.0, q * 2.0, BODY, [0.0; 4], 45.0);
@@ -191,10 +270,16 @@ impl App {
     }
 
     pub fn blocks_result(&mut self, val: &str) {
-        let Some((idx, field)) = self.block_edit.take() else { return };
+        let Some((idx, field)) = self.block_edit.take() else {
+            return;
+        };
         let list = self.cur_blocks_mut();
         if let Some(b) = list.get_mut(idx) {
-            let v = if field == 0 { val.trim().to_string() } else { val.to_string() };
+            let v = if field == 0 {
+                val.trim().to_string()
+            } else {
+                val.to_string()
+            };
             blocks::field_set(b, field, v);
             self.save();
             self.sync_editor_vars();
@@ -223,8 +308,18 @@ impl App {
         let (aw, ah) = (g.w - 2.0 * pad, g.h - 72.0 * u - 2.0 * pad - 50.0 * u);
         let zoom = (aw / (bw * u)).min(ah / (bh * u)).clamp(0.25, 1.0);
         let k = u * zoom;
-        let px = if bw * k < aw { (g.w - bw * k) / 2.0 } else { pad } - x0 * k;
-        let py = 72.0 * u + if bh * k < ah { pad + (ah - bh * k) / 2.0 } else { pad } - y0 * k;
+        let px = if bw * k < aw {
+            (g.w - bw * k) / 2.0
+        } else {
+            pad
+        } - x0 * k;
+        let py = 72.0 * u
+            + if bh * k < ah {
+                pad + (ah - bh * k) / 2.0
+            } else {
+                pad
+            }
+            - y0 * k;
         self.bp_zoom = zoom;
         self.bp_pan = (px, py);
     }
@@ -233,7 +328,10 @@ impl App {
     fn bp_view_center(&self) -> (f32, f32) {
         let (g, u) = (self.g, self.ui.u);
         let k = u * self.bp_zoom;
-        ((g.w / 2.0 - self.bp_pan.0) / k, ((72.0 * u + (g.h - 72.0 * u) / 2.0) - self.bp_pan.1) / k)
+        (
+            (g.w / 2.0 - self.bp_pan.0) / k,
+            ((72.0 * u + (g.h - 72.0 * u) / 2.0) - self.bp_pan.1) / k,
+        )
     }
 
     /// Щипок двумя пальцами: зум к точке между пальцами и сдвиг холста.
@@ -253,12 +351,19 @@ impl App {
         }
         if self.bp_ptrs.len() >= 2 {
             let (a, b) = (self.bp_ptrs[0], self.bp_ptrs[1]);
-            let now = ((a.1 - b.1).hypot(a.2 - b.2).max(1.0), (a.1 + b.1) / 2.0, (a.2 + b.2) / 2.0);
+            let now = (
+                (a.1 - b.1).hypot(a.2 - b.2).max(1.0),
+                (a.1 + b.1) / 2.0,
+                (a.2 + b.2) / 2.0,
+            );
             if let (Some((d, cx, cy)), 2) = (self.bp_pinch, act) {
                 let old = self.bp_zoom;
                 self.bp_zoom = (old * now.0 / d).clamp(0.25, 2.0);
                 let f = self.bp_zoom / old;
-                self.bp_pan = (now.1 - (cx - self.bp_pan.0) * f, now.2 - (cy - self.bp_pan.1) * f);
+                self.bp_pan = (
+                    now.1 - (cx - self.bp_pan.0) * f,
+                    now.2 - (cy - self.bp_pan.1) * f,
+                );
             }
             self.bp_pinch = Some(now);
             self.bp_multi = true;
@@ -307,18 +412,50 @@ impl App {
         }
 
         let m = 14.0 * u;
-        let hdr_title = if self.bp_docs_open { "Документация блоков" } else if self.blocks_picker { "Добавить узел" } else { "Blueprint" };
-        self.cv.text(hdr_title, m, 26.0 * u, 24.0 * u, THEME.text, 0);
-        self.ui.label(&mut self.cv, Rect::new(m, 48.0 * u, w - 245.0 * u, 16.0 * u), &owner_title, 12.0 * u, THEME.dim, 0);
+        let hdr_title = if self.bp_docs_open {
+            "Документация блоков"
+        } else if self.blocks_picker {
+            "Добавить узел"
+        } else {
+            "Blueprint"
+        };
+        self.cv
+            .text(hdr_title, m, 26.0 * u, 24.0 * u, THEME.text, 0);
+        self.ui.label(
+            &mut self.cv,
+            Rect::new(m, 48.0 * u, w - 245.0 * u, 16.0 * u),
+            &owner_title,
+            12.0 * u,
+            THEME.dim,
+            0,
+        );
 
         let doc_btn = Rect::new(w - 208.0 * u, 14.0 * u, 44.0 * u, 38.0 * u);
-        if self.ui.button(&mut self.cv, doc_btn, if self.bp_docs_open { "←" } else { "?" }, 0, true, 15.0 * u) {
+        if self.ui.button(
+            &mut self.cv,
+            doc_btn,
+            if self.bp_docs_open { "←" } else { "?" },
+            0,
+            true,
+            15.0 * u,
+        ) {
             self.bp_docs_open = !self.bp_docs_open;
             self.scroll_bp_docs = 0.0;
             return;
         }
         let add_btn = Rect::new(w - 156.0 * u, 14.0 * u, 96.0 * u, 38.0 * u);
-        if self.ui.button(&mut self.cv, add_btn, if self.blocks_picker { "← Назад" } else { "+ Узел" }, 1, true, 13.0 * u) {
+        if self.ui.button(
+            &mut self.cv,
+            add_btn,
+            if self.blocks_picker {
+                "← Назад"
+            } else {
+                "+ Узел"
+            },
+            1,
+            true,
+            13.0 * u,
+        ) {
             self.bp_docs_open = false;
             self.blocks_picker = !self.blocks_picker;
             self.bp_spawn = None;
@@ -326,10 +463,23 @@ impl App {
             return;
         }
         let close = Rect::new(w - 52.0 * u, 14.0 * u, 38.0 * u, 38.0 * u);
-        self.cv.fill_rect(close.x, close.y, close.w, close.h, if self.ui.held(close) { THEME.panel2.shade(1.25) } else { THEME.panel2 }, 19.0 * u);
+        self.cv.fill_rect(
+            close.x,
+            close.y,
+            close.w,
+            close.h,
+            if self.ui.held(close) {
+                THEME.panel2.shade(1.25)
+            } else {
+                THEME.panel2
+            },
+            19.0 * u,
+        );
         let (cx, cy, d) = (close.cx(), close.cy(), 6.5 * u);
-        self.cv.line(cx - d, cy - d, cx + d, cy + d, 2.0 * u, THEME.text);
-        self.cv.line(cx - d, cy + d, cx + d, cy - d, 2.0 * u, THEME.text);
+        self.cv
+            .line(cx - d, cy - d, cx + d, cy + d, 2.0 * u, THEME.text);
+        self.cv
+            .line(cx - d, cy + d, cx + d, cy - d, 2.0 * u, THEME.text);
         if self.ui.clicked(close) {
             if self.bp_docs_open {
                 self.bp_docs_open = false;
@@ -357,26 +507,40 @@ impl App {
         let bl: Vec<Block> = self.cur_blocks_mut().clone();
         let k = u * self.bp_zoom;
         let (pan_x, pan_y) = self.bp_pan;
-        let to_scr = |gx: f32, gy: f32| (area.x + pan_x + gx * k, area.y - 72.0 * u + pan_y + gy * k);
+        let to_scr =
+            |gx: f32, gy: f32| (area.x + pan_x + gx * k, area.y - 72.0 * u + pan_y + gy * k);
         let lays: Vec<Lay> = bl.iter().map(lay).collect();
         // координаты пинов в графе
         let exec_in = |i: usize| (bl[i].x, bl[i].y + HDR + ROW / 2.0);
-        let exec_out = |i: usize, s: usize| (bl[i].x + lays[i].w, bl[i].y + HDR + ROW * (s as f32 + 0.5));
+        let exec_out =
+            |i: usize, s: usize| (bl[i].x + lays[i].w, bl[i].y + HDR + ROW * (s as f32 + 0.5));
         let data_out = |i: usize| (bl[i].x + lays[i].w, bl[i].y + HDR + ROW / 2.0);
         let field_pin = |i: usize, fi: usize| (bl[i].x, bl[i].y + lays[i].fields[fi].1 + ROW / 2.0);
 
-        let modal = self.blk_pick.is_some() || self.num.is_some() || self.bp_info.is_some();
+        let modal = self.blk_pick.is_some()
+            || self.num.is_some()
+            || self.bp_info.is_some()
+            || self.formula.is_some()
+            || self.godot_pick.is_some();
         // при отдалении цели на экране мельчают — зона касания растёт, чтобы всё оставалось нажимаемым
         let pin_hit = PIN_HIT / self.bp_zoom.clamp(0.4, 1.0);
         let p = self.ui.p;
-        let (pgx, pgy) = ((p.x - area.x - pan_x) / k, (p.y - (area.y - 72.0 * u) - pan_y) / k);
+        let (pgx, pgy) = (
+            (p.x - area.x - pan_x) / k,
+            (p.y - (area.y - 72.0 * u) - pan_y) / k,
+        );
 
         if !p.down && !p.released {
             self.bp_drag = None;
         }
 
         // ── нажатие: что под пальцем ──
-        if p.pressed && !self.bp_multi && !modal && area.contains(p.sx, p.sy) && self.bp_drag.is_none() {
+        if p.pressed
+            && !self.bp_multi
+            && !modal
+            && area.contains(p.sx, p.sy)
+            && self.bp_drag.is_none()
+        {
             let mut found: Option<BpDrag> = None;
             'nodes: for i in (0..bl.len()).rev() {
                 let b = &bl[i];
@@ -385,24 +549,44 @@ impl App {
                 let near = |q: (f32, f32)| (pgx - q.0).hypot(pgy - q.1) <= pin_hit;
                 if blocks::is_pure(b.kind) {
                     if near(data_out(i)) {
-                        found = Some(BpDrag::PinPress { id: b.id, slot: 0, data: true, input: false });
+                        found = Some(BpDrag::PinPress {
+                            id: b.id,
+                            slot: 0,
+                            data: true,
+                            input: false,
+                        });
                         break 'nodes;
                     }
                 } else {
                     for s in 0..shown_outs(b).len() {
                         if near(exec_out(i, s)) {
-                            found = Some(BpDrag::PinPress { id: b.id, slot: s as u8, data: false, input: false });
+                            found = Some(BpDrag::PinPress {
+                                id: b.id,
+                                slot: s as u8,
+                                data: false,
+                                input: false,
+                            });
                             break 'nodes;
                         }
                     }
                     if blocks::has_exec_in(b.kind) && near(exec_in(i)) {
-                        found = Some(BpDrag::PinPress { id: b.id, slot: 0, data: false, input: true });
+                        found = Some(BpDrag::PinPress {
+                            id: b.id,
+                            slot: 0,
+                            data: false,
+                            input: true,
+                        });
                         break 'nodes;
                     }
                 }
                 for (fi, (f, _)) in ly.fields.iter().enumerate() {
                     if f.pin && near(field_pin(i, fi)) {
-                        found = Some(BpDrag::PinPress { id: b.id, slot: f.idx, data: true, input: true });
+                        found = Some(BpDrag::PinPress {
+                            id: b.id,
+                            slot: f.idx,
+                            data: true,
+                            input: true,
+                        });
                         break 'nodes;
                     }
                 }
@@ -414,7 +598,11 @@ impl App {
                     if pgx > b.x + ly.w - 30.0 / self.bp_zoom.clamp(0.5, 1.0) {
                         found = Some(BpDrag::DelPress { id: b.id });
                     } else {
-                        found = Some(BpDrag::Node { id: b.id, gx: pgx - b.x, gy: pgy - b.y });
+                        found = Some(BpDrag::Node {
+                            id: b.id,
+                            gx: pgx - b.x,
+                            gy: pgy - b.y,
+                        });
                     }
                     break 'nodes;
                 }
@@ -430,12 +618,23 @@ impl App {
                     }
                 }
                 for (f, fy) in &ly.fields {
-                    if pgy >= b.y + fy && pgy < b.y + fy + ROW && pgx >= b.x + ly.lab - 6.0 && f.ft != FT::Param {
-                        found = Some(BpDrag::ChipPress { id: b.id, field: f.idx });
+                    if pgy >= b.y + fy
+                        && pgy < b.y + fy + ROW
+                        && pgx >= b.x + ly.lab - 6.0
+                        && f.ft != FT::Param
+                    {
+                        found = Some(BpDrag::ChipPress {
+                            id: b.id,
+                            field: f.idx,
+                        });
                         break 'nodes;
                     }
                 }
-                found = Some(BpDrag::Node { id: b.id, gx: pgx - b.x, gy: pgy - b.y });
+                found = Some(BpDrag::Node {
+                    id: b.id,
+                    gx: pgx - b.x,
+                    gy: pgy - b.y,
+                });
                 break 'nodes;
             }
             self.bp_drag = Some(found.unwrap_or(BpDrag::Pan));
@@ -452,7 +651,11 @@ impl App {
         }
 
         // долгое нажатие по пустому месту — меню узлов (как правый клик в UE)
-        if self.bp_drag == Some(BpDrag::Pan) && p.down && p.travel <= 7.0 * u && self.now - self.bp_press_t > 0.45 {
+        if self.bp_drag == Some(BpDrag::Pan)
+            && p.down
+            && p.travel <= 7.0 * u
+            && self.now - self.bp_press_t > 0.45
+        {
             self.bp_spawn = Some((pgx, pgy, None));
             self.blocks_picker = true;
             self.scroll_b = 0.0;
@@ -495,24 +698,41 @@ impl App {
             Some(BpDrag::ChipPress { .. }) | Some(BpDrag::DelPress { .. }) if p.down && moved => {
                 self.bp_drag = Some(BpDrag::Pan);
             }
-            Some(BpDrag::PinPress { id, slot, data, input }) if p.down && moved => {
+            Some(BpDrag::PinPress {
+                id,
+                slot,
+                data,
+                input,
+            }) if p.down && moved => {
                 // потянули: для подключённого входа провод «снимается» и тянется от источника
                 let list = self.cur_blocks_mut();
                 let mut next = None;
                 if let Some(i) = blocks::index_of(list, id) {
                     if !input {
-                        next = Some(BpDrag::Wire { from: id, slot, data });
+                        next = Some(BpDrag::Wire {
+                            from: id,
+                            slot,
+                            data,
+                        });
                     } else if data {
                         let src = list[i].ins[slot as usize - 1];
                         if src != 0 {
                             list[i].ins[slot as usize - 1] = 0;
-                            next = Some(BpDrag::Wire { from: src, slot: 0, data: true });
+                            next = Some(BpDrag::Wire {
+                                from: src,
+                                slot: 0,
+                                data: true,
+                            });
                             changed = true;
                         }
                     } else if let Some(si) = list.iter().position(|o| o.any_out_is(id)) {
                         let s = list[si].find_out(id).unwrap();
                         list[si].set_out(s, 0);
-                        next = Some(BpDrag::Wire { from: list[si].id, slot: s as u8, data: false });
+                        next = Some(BpDrag::Wire {
+                            from: list[si].id,
+                            slot: s as u8,
+                            data: false,
+                        });
                         changed = true;
                     }
                 }
@@ -533,7 +753,10 @@ impl App {
                             continue;
                         }
                         let ly = &lays[i];
-                        let inside = pgx >= b.x - 8.0 && pgx <= b.x + ly.w + 8.0 && pgy >= b.y && pgy <= b.y + ly.h;
+                        let inside = pgx >= b.x - 8.0
+                            && pgx <= b.x + ly.w + 8.0
+                            && pgy >= b.y
+                            && pgy <= b.y + ly.h;
                         if data {
                             let mut best: Option<(f32, u8)> = None;
                             for (fi, (f, _)) in ly.fields.iter().enumerate() {
@@ -542,7 +765,9 @@ impl App {
                                 }
                                 let q = field_pin(i, fi);
                                 let d = (pgx - q.0).hypot(pgy - q.1);
-                                if (d <= PIN_HIT * 1.6 || (inside && pgx < b.x + ly.w)) && best.map_or(true, |(bd, _)| d < bd) {
+                                if (d <= PIN_HIT * 1.6 || (inside && pgx < b.x + ly.w))
+                                    && best.map_or(true, |(bd, _)| d < bd)
+                                {
                                     best = Some((d, f.idx));
                                 }
                             }
@@ -572,7 +797,12 @@ impl App {
                         self.scroll_b = 0.0;
                     }
                 }
-                Some(BpDrag::PinPress { id, slot, data, input }) if !moved => {
+                Some(BpDrag::PinPress {
+                    id,
+                    slot,
+                    data,
+                    input,
+                }) if !moved => {
                     // тап по пину: убрать провод(а)
                     let list = self.cur_blocks_mut();
                     if let Some(i) = blocks::index_of(list, id) {
@@ -615,7 +845,8 @@ impl App {
                 }
                 Some(BpDrag::DelPress { id }) if !moved => {
                     // случайное удаление: нужен второй тап по ✕ в течение 3 секунд
-                    let armed = matches!(self.bp_del_arm, Some((a, t)) if a == id && self.now - t < 3.0);
+                    let armed =
+                        matches!(self.bp_del_arm, Some((a, t)) if a == id && self.now - t < 3.0);
                     if armed {
                         self.bp_del_arm = None;
                         let list = self.cur_blocks_mut();
@@ -645,7 +876,8 @@ impl App {
                 Some(BpDrag::ChipPress { id, field }) if !moved => {
                     if let Some(i) = blocks::index_of(&bl, id) {
                         let b = &bl[i];
-                        if let Some(f) = blocks::fields(b.kind).into_iter().find(|f| f.idx == field) {
+                        if let Some(f) = blocks::fields(b.kind).into_iter().find(|f| f.idx == field)
+                        {
                             let linked = field >= 1 && b.ins[field as usize - 1] != 0;
                             if linked {
                                 let list = self.cur_blocks_mut();
@@ -653,8 +885,24 @@ impl App {
                                 changed = true;
                             } else {
                                 match f.ft {
-                                    FT::Text => edit_req = Some((i, field, f.hint, blocks::field_get(b, field).to_string(), false)),
-                                    FT::Code => edit_req = Some((i, field, f.hint, blocks::field_get(b, field).to_string(), true)),
+                                    FT::Text => {
+                                        edit_req = Some((
+                                            i,
+                                            field,
+                                            f.hint,
+                                            blocks::field_get(b, field).to_string(),
+                                            false,
+                                        ))
+                                    }
+                                    FT::Code => {
+                                        edit_req = Some((
+                                            i,
+                                            field,
+                                            f.hint,
+                                            blocks::field_get(b, field).to_string(),
+                                            true,
+                                        ))
+                                    }
                                     FT::Pick(pk) => pick_req = Some((i, field, pk)),
                                     FT::Cycle(_) => cycle_req = Some((i, field)),
                                     FT::Param => {}
@@ -669,7 +917,12 @@ impl App {
         }
 
         // ── рисование ──
-        let moving = (p.down && matches!(self.bp_drag, Some(BpDrag::Pan) | Some(BpDrag::Node { .. }) | Some(BpDrag::Wire { .. }))) || self.bp_multi;
+        let moving = (p.down
+            && matches!(
+                self.bp_drag,
+                Some(BpDrag::Pan) | Some(BpDrag::Node { .. }) | Some(BpDrag::Wire { .. })
+            ))
+            || self.bp_multi;
         self.cv.set_clip(area.x, area.y, area.w, area.h);
         // сетка
         let step = 40.0 * k;
@@ -691,18 +944,38 @@ impl App {
             }
         }
         if bl.is_empty() {
-            self.ui.label(&mut self.cv, Rect::new(m, area.y + 40.0 * u, w - 2.0 * m, 24.0 * u), "Пусто. «+ Узел» → добавьте событие (красная шапка)", 14.0 * u, THEME.dim, 1);
-            self.ui.label(&mut self.cv, Rect::new(m, area.y + 64.0 * u, w - 2.0 * m, 24.0 * u), "и тяните белый провод от его ромбика к действиям", 13.0 * u, THEME.dim, 1);
+            self.ui.label(
+                &mut self.cv,
+                Rect::new(m, area.y + 40.0 * u, w - 2.0 * m, 24.0 * u),
+                "Пусто. «+ Узел» → добавьте событие (красная шапка)",
+                14.0 * u,
+                THEME.dim,
+                1,
+            );
+            self.ui.label(
+                &mut self.cv,
+                Rect::new(m, area.y + 64.0 * u, w - 2.0 * m, 24.0 * u),
+                "и тяните белый провод от его ромбика к действиям",
+                13.0 * u,
+                THEME.dim,
+                1,
+            );
         }
         // провода (те, что целиком за экраном, не рисуются)
         let on_screen = |a: (f32, f32), b: (f32, f32)| {
             let pad = 60.0 * k;
-            a.0.max(b.0) + pad >= area.x && a.0.min(b.0) - pad <= area.x + area.w && a.1.max(b.1) + pad >= area.y && a.1.min(b.1) - pad <= area.y + area.h
+            a.0.max(b.0) + pad >= area.x
+                && a.0.min(b.0) - pad <= area.x + area.w
+                && a.1.max(b.1) + pad >= area.y
+                && a.1.min(b.1) - pad <= area.y + area.h
         };
         for (i, b) in bl.iter().enumerate() {
             for s in 0..shown_outs(b).len() {
                 if let Some(t) = blocks::index_of(&bl, b.get_out(s)) {
-                    let (pa, pb) = (to_scr(exec_out(i, s).0, exec_out(i, s).1), to_scr(exec_in(t).0, exec_in(t).1));
+                    let (pa, pb) = (
+                        to_scr(exec_out(i, s).0, exec_out(i, s).1),
+                        to_scr(exec_in(t).0, exec_in(t).1),
+                    );
                     if on_screen(pa, pb) {
                         wire(&mut self.cv, pa, pb, 2.4 * k, Color::WHITE.alpha(0.92), k);
                     }
@@ -726,7 +999,8 @@ impl App {
             let ly = &lays[i];
             let (sx, sy) = to_scr(b.x, b.y);
             let (sw, sh) = (ly.w * k, ly.h * k);
-            if sx > area.x + area.w || sx + sw < area.x || sy > area.y + area.h || sy + sh < area.y {
+            if sx > area.x + area.w || sx + sw < area.x || sy > area.y + area.h || sy + sh < area.y
+            {
                 continue;
             }
             let col = cat_color(b.kind.cat());
@@ -734,33 +1008,90 @@ impl App {
             // тень: пока двигаем холст/узел — одна дешёвая плашка, в покое — мягкая; при сильном отдалении тени нет
             if k > 0.45 * u {
                 if moving {
-                    self.cv.fill_rect(sx - 2.0 * k, sy + 2.0 * k, sw + 4.0 * k, sh + 4.0 * k, Color::BLACK.alpha(0.22), 14.0 * k);
+                    self.cv.fill_rect(
+                        sx - 2.0 * k,
+                        sy + 2.0 * k,
+                        sw + 4.0 * k,
+                        sh + 4.0 * k,
+                        Color::BLACK.alpha(0.22),
+                        14.0 * k,
+                    );
                 } else {
-                    self.cv.shadow(sx, sy, sw, sh, 12.0 * k, 10.0 * k, Color::BLACK.alpha(0.45));
+                    self.cv
+                        .shadow(sx, sy, sw, sh, 12.0 * k, 10.0 * k, Color::BLACK.alpha(0.45));
                 }
             }
             self.cv.fill_rect(sx, sy, sw, sh, BODY, 12.0 * k);
-            self.cv.fill_rect_corners(sx, sy, sw, HDR * k, col, [12.0 * k, 12.0 * k, 0.0, 0.0]);
+            self.cv
+                .fill_rect_corners(sx, sy, sw, HDR * k, col, [12.0 * k, 12.0 * k, 0.0, 0.0]);
             if hat {
-                self.cv.fill_rect(sx, sy + HDR * k - 2.0 * k, sw, 2.0 * k, Color::WHITE.alpha(0.35), 0.0);
+                self.cv.fill_rect(
+                    sx,
+                    sy + HDR * k - 2.0 * k,
+                    sw,
+                    2.0 * k,
+                    Color::WHITE.alpha(0.35),
+                    0.0,
+                );
             }
             let dragging = matches!(self.bp_drag, Some(BpDrag::Node { id, .. }) if id == b.id);
-            self.cv.stroke_rect(sx, sy, sw, sh, if dragging { 2.0 * u } else { 1.0 }, if dragging { Color::WHITE } else { Color::WHITE.alpha(0.16) }, 12.0 * k);
+            self.cv.stroke_rect(
+                sx,
+                sy,
+                sw,
+                sh,
+                if dragging { 2.0 * u } else { 1.0 },
+                if dragging {
+                    Color::WHITE
+                } else {
+                    Color::WHITE.alpha(0.16)
+                },
+                12.0 * k,
+            );
             let title = fit(&mut self.cv, b.kind.title(), 11.5 * k, sw - 44.0 * k);
-            self.ui.label(&mut self.cv, Rect::new(sx + 9.0 * k, sy, sw - 36.0 * k, HDR * k), &title, 11.5 * k, Color::WHITE, 0);
+            self.ui.label(
+                &mut self.cv,
+                Rect::new(sx + 9.0 * k, sy, sw - 36.0 * k, HDR * k),
+                &title,
+                11.5 * k,
+                Color::WHITE,
+                0,
+            );
             // удалить
             if matches!(self.bp_del_arm, Some((a, t)) if a == b.id && self.now - t < 3.0) {
-                self.cv.fill_rect(sx + sw - 62.0 * k, sy + 3.0 * k, 58.0 * k, (HDR - 6.0) * k, THEME.danger.alpha(0.9), 6.0 * k);
-                self.ui.label(&mut self.cv, Rect::new(sx + sw - 62.0 * k, sy, 58.0 * k, HDR * k), "Удалить?", 9.5 * k, Color::rgb(0x601410), 1);
+                self.cv.fill_rect(
+                    sx + sw - 62.0 * k,
+                    sy + 3.0 * k,
+                    58.0 * k,
+                    (HDR - 6.0) * k,
+                    THEME.danger.alpha(0.9),
+                    6.0 * k,
+                );
+                self.ui.label(
+                    &mut self.cv,
+                    Rect::new(sx + sw - 62.0 * k, sy, 58.0 * k, HDR * k),
+                    "Удалить?",
+                    9.5 * k,
+                    Color::rgb(0x601410),
+                    1,
+                );
             } else {
-                self.ui.label(&mut self.cv, Rect::new(sx + sw - 26.0 * k, sy, 22.0 * k, HDR * k), "✕", 11.0 * k, Color::WHITE.alpha(0.8), 1);
+                self.ui.label(
+                    &mut self.cv,
+                    Rect::new(sx + sw - 26.0 * k, sy, 22.0 * k, HDR * k),
+                    "✕",
+                    11.0 * k,
+                    Color::WHITE.alpha(0.8),
+                    1,
+                );
             }
             // exec-пины
             if blocks::is_pure(b.kind) {
                 let q = to_scr(data_out(i).0, data_out(i).1);
                 let linked = bl.iter().any(|o| o.ins.contains(&b.id));
                 data_pin(&mut self.cv, q, 6.0 * k, linked);
-                self.cv.text("результат", sx + sw - 14.0 * k, q.1, 10.5 * k, PIN_DATA, 2);
+                self.cv
+                    .text("результат", sx + sw - 14.0 * k, q.1, 10.5 * k, PIN_DATA, 2);
             } else {
                 if blocks::has_exec_in(b.kind) {
                     let q = to_scr(exec_in(i).0, exec_in(i).1);
@@ -771,20 +1102,53 @@ impl App {
                     let q = to_scr(exec_out(i, s).0, exec_out(i, s).1);
                     exec_pin(&mut self.cv, q, 6.0 * k, b.get_out(s) != 0);
                     if !name.is_empty() {
-                        self.cv.text(name, sx + sw - 14.0 * k, q.1, 10.5 * k, Color::WHITE.alpha(0.85), 2);
+                        self.cv.text(
+                            name,
+                            sx + sw - 14.0 * k,
+                            q.1,
+                            10.5 * k,
+                            Color::WHITE.alpha(0.85),
+                            2,
+                        );
                     }
                 }
                 if b.kind == BlockKind::Sequence {
                     let ry = sy + (HDR + ly.exec_rows as f32 * ROW) * k;
                     let has_sub = !b.extra_outs.is_empty();
                     let sub_w = if has_sub { 34.0 * k } else { 0.0 };
-                    let add_r = Rect::new(sx + 10.0 * k, ry + 2.5 * k, sw - 20.0 * k - (if has_sub { sub_w + 4.0 * k } else { 0.0 }), (ROW - 5.0) * k);
-                    self.cv.fill_rect(add_r.x, add_r.y, add_r.w, add_r.h, THEME.acc.alpha(0.24), 6.0 * k);
-                    self.ui.label(&mut self.cv, add_r, "+ Выход", 10.5 * k, THEME.acc, 1);
+                    let add_r = Rect::new(
+                        sx + 10.0 * k,
+                        ry + 2.5 * k,
+                        sw - 20.0 * k - (if has_sub { sub_w + 4.0 * k } else { 0.0 }),
+                        (ROW - 5.0) * k,
+                    );
+                    self.cv.fill_rect(
+                        add_r.x,
+                        add_r.y,
+                        add_r.w,
+                        add_r.h,
+                        THEME.acc.alpha(0.24),
+                        6.0 * k,
+                    );
+                    self.ui
+                        .label(&mut self.cv, add_r, "+ Выход", 10.5 * k, THEME.acc, 1);
                     if has_sub {
-                        let sub_r = Rect::new(add_r.x + add_r.w + 4.0 * k, ry + 2.5 * k, sub_w, (ROW - 5.0) * k);
-                        self.cv.fill_rect(sub_r.x, sub_r.y, sub_r.w, sub_r.h, THEME.danger.alpha(0.24), 6.0 * k);
-                        self.ui.label(&mut self.cv, sub_r, "−", 12.0 * k, THEME.danger, 1);
+                        let sub_r = Rect::new(
+                            add_r.x + add_r.w + 4.0 * k,
+                            ry + 2.5 * k,
+                            sub_w,
+                            (ROW - 5.0) * k,
+                        );
+                        self.cv.fill_rect(
+                            sub_r.x,
+                            sub_r.y,
+                            sub_r.w,
+                            sub_r.h,
+                            THEME.danger.alpha(0.24),
+                            6.0 * k,
+                        );
+                        self.ui
+                            .label(&mut self.cv, sub_r, "−", 12.0 * k, THEME.danger, 1);
                     }
                 }
             }
@@ -799,36 +1163,86 @@ impl App {
                 }
                 let lab_w = ly.lab;
                 let lt = fit(&mut self.cv, f.label, 10.5 * k, lab_w - 14.0 * k);
-                self.cv.text(&lt, sx + 12.0 * k, ry + ROW * 0.5 * k, 10.5 * k, Color::WHITE.alpha(0.78), 0);
-                let cr = Rect::new(sx + lab_w, ry + 2.5 * k, sw - lab_w - 12.0 * k, (ROW - 5.0) * k);
+                self.cv.text(
+                    &lt,
+                    sx + 12.0 * k,
+                    ry + ROW * 0.5 * k,
+                    10.5 * k,
+                    Color::WHITE.alpha(0.78),
+                    0,
+                );
+                let cr = Rect::new(
+                    sx + lab_w,
+                    ry + 2.5 * k,
+                    sw - lab_w - 12.0 * k,
+                    (ROW - 5.0) * k,
+                );
                 if f.ft == FT::Param {
                     continue;
                 }
                 self.cv.fill_rect(cr.x, cr.y, cr.w, cr.h, CHIP_BG, 6.0 * k);
-                self.cv.stroke_rect(cr.x, cr.y, cr.w, cr.h, 1.0, Color::WHITE.alpha(0.10), 6.0 * k);
+                self.cv.stroke_rect(
+                    cr.x,
+                    cr.y,
+                    cr.w,
+                    cr.h,
+                    1.0,
+                    Color::WHITE.alpha(0.10),
+                    6.0 * k,
+                );
                 let (txt, tc) = if linked {
                     ("← провод".to_string(), PIN_DATA)
                 } else {
                     let v = blocks::field_get(b, f.idx);
-                    let v = if v.is_empty() { if let FT::Cycle(o) = f.ft { o[0] } else { "…" } } else { v };
+                    let v = if v.is_empty() {
+                        if let FT::Cycle(o) = f.ft {
+                            o[0]
+                        } else {
+                            "…"
+                        }
+                    } else {
+                        v
+                    };
                     let dynv = v.trim_start().starts_with('=') || v.contains('{');
-                    (v.replace('\n', " ⏎ "), if dynv { THEME.acc } else { CHIP_TX })
+                    (
+                        v.replace('\n', " ⏎ "),
+                        if dynv { THEME.acc } else { CHIP_TX },
+                    )
                 };
                 let txt = fit(&mut self.cv, &txt, 10.5 * k, cr.w - 12.0 * k);
-                self.ui.label(&mut self.cv, cr.inset(4.0 * k), &txt, 10.5 * k, tc, 1);
+                self.ui
+                    .label(&mut self.cv, cr.inset(4.0 * k), &txt, 10.5 * k, tc, 1);
             }
             // подпись параметров события
             for (f, fy) in &ly.fields {
                 if f.ft == FT::Param {
-                    self.ui.label(&mut self.cv, Rect::new(sx + 12.0 * k, sy + fy * k, sw - 20.0 * k, ROW * k), &format!("выдаёт: {}", f.label), 10.5 * k, Color::WHITE.alpha(0.6), 0);
+                    self.ui.label(
+                        &mut self.cv,
+                        Rect::new(sx + 12.0 * k, sy + fy * k, sw - 20.0 * k, ROW * k),
+                        &format!("выдаёт: {}", f.label),
+                        10.5 * k,
+                        Color::WHITE.alpha(0.6),
+                        0,
+                    );
                 }
             }
         }
         // тянущийся провод
         if let Some(BpDrag::Wire { from, slot, data }) = self.bp_drag {
             if let Some(i) = blocks::index_of(&bl, from) {
-                let a = if data { data_out(i) } else { exec_out(i, slot as usize) };
-                wire(&mut self.cv, to_scr(a.0, a.1), (p.x, p.y), 2.4 * k, if data { PIN_DATA } else { Color::WHITE }, k);
+                let a = if data {
+                    data_out(i)
+                } else {
+                    exec_out(i, slot as usize)
+                };
+                wire(
+                    &mut self.cv,
+                    to_scr(a.0, a.1),
+                    (p.x, p.y),
+                    2.4 * k,
+                    if data { PIN_DATA } else { Color::WHITE },
+                    k,
+                );
             }
         }
         self.cv.reset_clip();
@@ -837,13 +1251,40 @@ impl App {
         let bs = 38.0 * u;
         let zr = [
             (Rect::new(w - bs - 10.0 * u, h - bs - 12.0 * u, bs, bs), "+"),
-            (Rect::new(w - 2.0 * bs - 16.0 * u, h - bs - 12.0 * u, bs, bs), "−"),
-            (Rect::new(w - 3.0 * bs - 22.0 * u, h - bs - 12.0 * u, bs, bs), "1:1"),
-            (Rect::new(w - 4.0 * bs - 28.0 * u, h - bs - 12.0 * u, bs, bs), "Всё"),
+            (
+                Rect::new(w - 2.0 * bs - 16.0 * u, h - bs - 12.0 * u, bs, bs),
+                "−",
+            ),
+            (
+                Rect::new(w - 3.0 * bs - 22.0 * u, h - bs - 12.0 * u, bs, bs),
+                "1:1",
+            ),
+            (
+                Rect::new(w - 4.0 * bs - 28.0 * u, h - bs - 12.0 * u, bs, bs),
+                "Всё",
+            ),
         ];
         for (idx, (r, t)) in zr.iter().enumerate() {
-            self.cv.fill_rect(r.x, r.y, r.w, r.h, if self.ui.held(*r) { THEME.panel2.shade(1.25) } else { THEME.panel2.alpha(0.92) }, 10.0 * u);
-            self.ui.label(&mut self.cv, *r, t, if idx >= 2 { 12.0 * u } else { 18.0 * u }, THEME.text, 1);
+            self.cv.fill_rect(
+                r.x,
+                r.y,
+                r.w,
+                r.h,
+                if self.ui.held(*r) {
+                    THEME.panel2.shade(1.25)
+                } else {
+                    THEME.panel2.alpha(0.92)
+                },
+                10.0 * u,
+            );
+            self.ui.label(
+                &mut self.cv,
+                *r,
+                t,
+                if idx >= 2 { 12.0 * u } else { 18.0 * u },
+                THEME.text,
+                1,
+            );
             if !modal && self.ui.clicked(*r) {
                 let (cx, cy) = (area.w / 2.0, area.h / 2.0 + area.y - 72.0 * u);
                 let old = self.bp_zoom;
@@ -880,10 +1321,22 @@ impl App {
                         blocks::field_set(b, field, nxt.clone());
                         if b.kind == BlockKind::ExportVar && field == 2 {
                             match nxt.as_str() {
-                                "int" => if b.c == "200.0" || b.c == "true" || b.c == "false" { b.c = "100".into(); },
+                                "int" => {
+                                    if b.c == "200.0" || b.c == "true" || b.c == "false" {
+                                        b.c = "100".into();
+                                    }
+                                }
                                 "bool" => b.c = "true".into(),
-                                "String" => if b.c == "true" || b.c == "false" { b.c = "Object".into(); },
-                                _ => if b.c == "Object" || b.c == "true" || b.c == "false" { b.c = "200.0".into(); },
+                                "String" => {
+                                    if b.c == "true" || b.c == "false" {
+                                        b.c = "Object".into();
+                                    }
+                                }
+                                _ => {
+                                    if b.c == "Object" || b.c == "true" || b.c == "false" {
+                                        b.c = "200.0".into();
+                                    }
+                                }
                             }
                         }
                     }
@@ -895,15 +1348,14 @@ impl App {
         if let Some((i, field, pk)) = pick_req {
             self.blk_pick = Some((i, field, pk));
             self.scroll_bp = 0.0;
-            // тот же тап не должен сразу выбрать пункт списка, который оказался под пальцем
-            (self.ui.p.sx, self.ui.p.sy) = (-1000.0, -1000.0);
+            self.ui.consume_click();
         }
         if let Some((i, field, title, val, is_code)) = edit_req {
             self.block_edit = Some((i, field));
             if is_code {
                 self.ask_code("blk", title, &val, "lua");
             } else {
-                self.ask("blk", title, &val, false);
+                self.open_formula_editor("blk", title, &val, false);
             }
         }
         if let Some((bi, field, pk)) = self.blk_pick {
@@ -914,42 +1366,67 @@ impl App {
 
     /// Окно «о блоке»: что делает, пины, пример и текущие значения полей.
     fn draw_bp_info(&mut self) {
-        let Some((nid, kind)) = self.bp_info else { return };
+        let Some((nid, kind)) = self.bp_info else {
+            return;
+        };
         let (g, u) = (self.g, self.ui.u);
         let (w, h) = (g.w, g.h);
         self.cv.overlay(Color::rgba(0, 175));
         let pw = (w - 24.0 * u).min(480.0 * u);
         let m = 14.0 * u;
         let size = 12.5 * u;
-        let lh = size * 1.4;
         let d = kind.doc();
         let col = cat_color(kind.cat());
         let mut lines: Vec<(String, Color, f32)> = Vec::new();
-        let mut push = |cv: &mut Canvas, t: &str, c: Color, sz: f32, lines: &mut Vec<(String, Color, f32)>| {
-            for l in wrap_text(cv, t, sz, pw - 2.0 * m) {
-                lines.push((l, c, sz));
-            }
-        };
+        let push =
+            |cv: &mut Canvas, t: &str, c: Color, sz: f32, lines: &mut Vec<(String, Color, f32)>| {
+                for l in wrap_text(cv, t, sz, pw - 2.0 * m) {
+                    lines.push((l, c, sz));
+                }
+            };
         push(&mut self.cv, d.summary, THEME.text, size, &mut lines);
         lines.push((String::new(), THEME.text, size * 0.6));
         push(&mut self.cv, d.pins, THEME.dim, size * 0.94, &mut lines);
         if !d.example.is_empty() {
             lines.push((String::new(), THEME.text, size * 0.6));
-            push(&mut self.cv, &format!("Пример: {}", d.example), THEME.acc, size * 0.94, &mut lines);
+            push(
+                &mut self.cv,
+                &format!("Пример: {}", d.example),
+                THEME.acc,
+                size * 0.94,
+                &mut lines,
+            );
         }
         if let Some(id) = nid {
             let cur: Vec<Block> = self.cur_blocks_mut().clone();
             if let Some(i) = blocks::index_of(&cur, id) {
                 let b = &cur[i];
-                let fl: Vec<_> = blocks::fields(b.kind).into_iter().filter(|f| f.ft != FT::Param).collect();
+                let fl: Vec<_> = blocks::fields(b.kind)
+                    .into_iter()
+                    .filter(|f| f.ft != FT::Param)
+                    .collect();
                 if !fl.is_empty() {
                     lines.push((String::new(), THEME.text, size * 0.6));
                     lines.push(("Сейчас в узле:".into(), THEME.dim, size * 0.94));
                     for f in fl {
                         let linked = f.idx >= 1 && b.ins[f.idx as usize - 1] != 0;
-                        let v = if linked { "← провод данных".to_string() } else { blocks::field_get(b, f.idx).replace('\n', " ⏎ ") };
-                        let v = if v.is_empty() { "(пусто)".to_string() } else { v };
-                        push(&mut self.cv, &format!("• {}: {}", f.label, v), THEME.text, size * 0.94, &mut lines);
+                        let v = if linked {
+                            "← провод данных".to_string()
+                        } else {
+                            blocks::field_get(b, f.idx).replace('\n', " ⏎ ")
+                        };
+                        let v = if v.is_empty() {
+                            "(пусто)".to_string()
+                        } else {
+                            v
+                        };
+                        push(
+                            &mut self.cv,
+                            &format!("• {}: {}", f.label, v),
+                            THEME.text,
+                            size * 0.94,
+                            &mut lines,
+                        );
                     }
                 }
             }
@@ -961,10 +1438,26 @@ impl App {
         let foot_h = 58.0 * u;
         let ph = (head_h + text_h + foot_h + 8.0 * u).min(h - 40.0 * u);
         let bx = Rect::new((w - pw) / 2.0, (h - ph) / 2.0, pw, ph);
-        self.cv.fill_rect(bx.x, bx.y, bx.w, bx.h, THEME.panel, 16.0 * u);
-        self.cv.fill_rect_corners(bx.x, bx.y, bx.w, 6.0 * u, col, [16.0 * u, 16.0 * u, 0.0, 0.0]);
-        self.cv.stroke_rect(bx.x, bx.y, bx.w, bx.h, u, THEME.line, 16.0 * u);
-        self.ui.label(&mut self.cv, Rect::new(bx.x + m, bx.y + 10.0 * u, bx.w - 2.0 * m, 32.0 * u), kind.title(), 16.0 * u, Color::WHITE, 0);
+        self.cv
+            .fill_rect(bx.x, bx.y, bx.w, bx.h, THEME.panel, 16.0 * u);
+        self.cv.fill_rect_corners(
+            bx.x,
+            bx.y,
+            bx.w,
+            6.0 * u,
+            col,
+            [16.0 * u, 16.0 * u, 0.0, 0.0],
+        );
+        self.cv
+            .stroke_rect(bx.x, bx.y, bx.w, bx.h, u, THEME.line, 16.0 * u);
+        self.ui.label(
+            &mut self.cv,
+            Rect::new(bx.x + m, bx.y + 10.0 * u, bx.w - 2.0 * m, 32.0 * u),
+            kind.title(),
+            16.0 * u,
+            Color::WHITE,
+            0,
+        );
         let area = Rect::new(bx.x, bx.y + head_h, bx.w, (ph - head_h - foot_h).max(1.0));
         self.ui.scroll(area, &mut self.scroll_bp, text_h);
         self.cv.set_clip(area.x, area.y, area.w, area.h);
@@ -981,7 +1474,14 @@ impl App {
         let mut close = false;
         if nid.is_some() {
             let half = (bx.w - 3.0 * m) / 2.0;
-            if self.ui.button(&mut self.cv, Rect::new(bx.x + m, by, half, 42.0 * u), "Удалить узел", 2, true, 13.0 * u) {
+            if self.ui.button(
+                &mut self.cv,
+                Rect::new(bx.x + m, by, half, 42.0 * u),
+                "Удалить узел",
+                2,
+                true,
+                13.0 * u,
+            ) {
                 if let Some(id) = nid {
                     let list = self.cur_blocks_mut();
                     if let Some(i) = blocks::index_of(list, id) {
@@ -992,10 +1492,24 @@ impl App {
                 }
                 close = true;
             }
-            if self.ui.button(&mut self.cv, Rect::new(bx.x + 2.0 * m + half, by, half, 42.0 * u), "Закрыть", 1, true, 13.0 * u) {
+            if self.ui.button(
+                &mut self.cv,
+                Rect::new(bx.x + 2.0 * m + half, by, half, 42.0 * u),
+                "Закрыть",
+                1,
+                true,
+                13.0 * u,
+            ) {
                 close = true;
             }
-        } else if self.ui.button(&mut self.cv, Rect::new(bx.x + m, by, bx.w - 2.0 * m, 42.0 * u), "Закрыть", 1, true, 13.0 * u) {
+        } else if self.ui.button(
+            &mut self.cv,
+            Rect::new(bx.x + m, by, bx.w - 2.0 * m, 42.0 * u),
+            "Закрыть",
+            1,
+            true,
+            13.0 * u,
+        ) {
             close = true;
         }
         if self.ui.clicked(Rect::new(0.0, 0.0, w, h)) && !bx.contains(self.ui.p.x, self.ui.p.y) {
@@ -1013,24 +1527,45 @@ impl App {
         let pw = (w - 24.0 * u).min(420.0 * u);
         let ph = (h - 60.0 * u).min(460.0 * u);
         let bx = Rect::new((w - pw) / 2.0, (h - ph) / 2.0, pw, ph);
-        self.cv.fill_rect(bx.x, bx.y, bx.w, bx.h, THEME.panel, 16.0 * u);
-        self.cv.stroke_rect(bx.x, bx.y, bx.w, bx.h, u, THEME.line, 16.0 * u);
+        self.cv
+            .fill_rect(bx.x, bx.y, bx.w, bx.h, THEME.panel, 16.0 * u);
+        self.cv
+            .stroke_rect(bx.x, bx.y, bx.w, bx.h, u, THEME.line, 16.0 * u);
 
         let var_mode = pk & 0x80 != 0;
         let pk = pk & 0x7f;
-        let title = if var_mode { "Взять значение из переменной" } else { match pk {
-            0 => "Выбрать свойство",
-            1 => "Выбрать объект",
-            2 => "Выбрать переменную",
-            3 => "Выбрать сигнал",
-            4 => "Выбрать ноду",
-            _ => "Эффект перехода",
-        } };
+        let title = if var_mode {
+            "Взять значение из переменной"
+        } else {
+            match pk {
+                0 => "Выбрать свойство",
+                1 => "Выбрать объект",
+                2 => "Выбрать переменную",
+                3 => "Выбрать сигнал",
+                4 => "Выбрать ноду",
+                _ => "Эффект перехода",
+            }
+        };
         let m = 14.0 * u;
-        self.ui.label(&mut self.cv, Rect::new(bx.x + m, bx.y + 8.0 * u, bx.w - 56.0 * u, 36.0 * u), title, 16.0 * u, THEME.text, 0);
+        self.ui.label(
+            &mut self.cv,
+            Rect::new(bx.x + m, bx.y + 8.0 * u, bx.w - 56.0 * u, 36.0 * u),
+            title,
+            16.0 * u,
+            THEME.text,
+            0,
+        );
         let close_r = Rect::new(bx.x + bx.w - 44.0 * u, bx.y + 10.0 * u, 32.0 * u, 32.0 * u);
-        self.cv.fill_rect(close_r.x, close_r.y, close_r.w, close_r.h, THEME.panel2, 16.0 * u);
-        self.ui.label(&mut self.cv, close_r, "✕", 13.0 * u, THEME.text, 1);
+        self.cv.fill_rect(
+            close_r.x,
+            close_r.y,
+            close_r.w,
+            close_r.h,
+            THEME.panel2,
+            16.0 * u,
+        );
+        self.ui
+            .label(&mut self.cv, close_r, "✕", 13.0 * u, THEME.text, 1);
         if self.ui.clicked(close_r) {
             self.blk_pick = None;
             return;
@@ -1040,22 +1575,41 @@ impl App {
         let half = (bx.w - 3.0 * m) / 2.0;
         if can_var {
             let var_r = Rect::new(bx.x + 2.0 * m + half, bx.y + 48.0 * u, half, 38.0 * u);
-            if self.ui.button(&mut self.cv, var_r, "ƒ Переменная", 0, true, 13.0 * u) {
+            if self
+                .ui
+                .button(&mut self.cv, var_r, "ƒ Переменная", 0, true, 13.0 * u)
+            {
                 self.blk_pick = Some((bi, field, pk | 0x80));
                 self.scroll_bp = 0.0;
                 return;
             }
         }
-        let custom_r = Rect::new(bx.x + m, bx.y + 48.0 * u, if can_var { half } else { bx.w - 2.0 * m }, 38.0 * u);
-        if !var_mode && self.ui.button(&mut self.cv, custom_r, "✎ Своё / =выражение", 1, true, 13.0 * u) {
+        let custom_r = Rect::new(
+            bx.x + m,
+            bx.y + 48.0 * u,
+            if can_var { half } else { bx.w - 2.0 * m },
+            38.0 * u,
+        );
+        if !var_mode
+            && self.ui.button(
+                &mut self.cv,
+                custom_r,
+                "✎ Своё / =выражение",
+                1,
+                true,
+                13.0 * u,
+            )
+        {
             let cur_val = {
                 let list = self.cur_blocks_mut();
-                list.get(bi).map(|b| match field {
-                    0 => b.target.clone(),
-                    1 => b.a.clone(),
-                    2 => b.b.clone(),
-                    _ => b.c.clone(),
-                }).unwrap_or_default()
+                list.get(bi)
+                    .map(|b| match field {
+                        0 => b.target.clone(),
+                        1 => b.a.clone(),
+                        2 => b.b.clone(),
+                        _ => b.c.clone(),
+                    })
+                    .unwrap_or_default()
             };
             self.blk_pick = None;
             self.block_edit = Some((bi, field));
@@ -1067,7 +1621,7 @@ impl App {
                 4 => "Имя ноды",
                 _ => "Эффект (fade/left/right/up/down/none)",
             };
-            self.ask("blk", prompt, &cur_val, false);
+            self.open_formula_editor_name("blk", prompt, &cur_val);
             return;
         }
 
@@ -1077,10 +1631,33 @@ impl App {
         match pk {
             0 => {
                 for p in [
-                    "x", "y", "w", "h", "text", "color", "alpha", "visible", "rotation",
-                    "font_size", "radius", "scale", "value", "max_value", "texture", "flip_h",
-                    "z_index", "solid", "fixed", "dx", "dy", "power", "angle", "active",
-                    "on_floor", "on_wall", "on_ceiling",
+                    "x",
+                    "y",
+                    "w",
+                    "h",
+                    "text",
+                    "color",
+                    "alpha",
+                    "visible",
+                    "rotation",
+                    "font_size",
+                    "radius",
+                    "scale",
+                    "value",
+                    "max_value",
+                    "texture",
+                    "flip_h",
+                    "z_index",
+                    "solid",
+                    "fixed",
+                    "dx",
+                    "dy",
+                    "power",
+                    "angle",
+                    "active",
+                    "on_floor",
+                    "on_wall",
+                    "on_ceiling",
                 ] {
                     opts.push((p.into(), p.into(), false));
                 }
@@ -1101,7 +1678,16 @@ impl App {
                 }
             }
             3 => {
-                for sg in ["pressed", "released", "touch_moved", "moved", "value_changed", "x_changed", "y_changed", "text_changed"] {
+                for sg in [
+                    "pressed",
+                    "released",
+                    "touch_moved",
+                    "moved",
+                    "value_changed",
+                    "x_changed",
+                    "y_changed",
+                    "text_changed",
+                ] {
                     opts.push((sg.into(), sg.into(), false));
                 }
             }
@@ -1118,9 +1704,21 @@ impl App {
         }
 
         if opts.is_empty() {
-            self.ui.label(&mut self.cv, Rect::new(bx.x + m, bx.y + 110.0 * u, bx.w - 2.0 * m, 40.0 * u), "Переменных пока нет — создайте их на экране «Переменные»", 12.5 * u, THEME.dim, 1);
+            self.ui.label(
+                &mut self.cv,
+                Rect::new(bx.x + m, bx.y + 110.0 * u, bx.w - 2.0 * m, 40.0 * u),
+                "Переменных пока нет — создайте их на экране «Переменные»",
+                12.5 * u,
+                THEME.dim,
+                1,
+            );
         }
-        let area = Rect::new(bx.x + m, bx.y + 94.0 * u, bx.w - 2.0 * m, (bx.h - 106.0 * u).max(1.0));
+        let area = Rect::new(
+            bx.x + m,
+            bx.y + 94.0 * u,
+            bx.w - 2.0 * m,
+            (bx.h - 106.0 * u).max(1.0),
+        );
         let cols = if pk == 2 || pk == 1 { 2 } else { 3 };
         let gap = 6.0 * u;
         let cw = (area.w - gap * (cols - 1) as f32) / cols as f32;
@@ -1149,9 +1747,17 @@ impl App {
                 };
                 self.cv.fill_rect(r.x, r.y, r.w, r.h, bg, 8.0 * u);
                 if *accent {
-                    self.cv.stroke_rect(r.x, r.y, r.w, r.h, u, THEME.acc.alpha(0.6), 8.0 * u);
+                    self.cv
+                        .stroke_rect(r.x, r.y, r.w, r.h, u, THEME.acc.alpha(0.6), 8.0 * u);
                 }
-                self.ui.label(&mut self.cv, r.inset(4.0 * u), label, 12.0 * u, THEME.text, 1);
+                self.ui.label(
+                    &mut self.cv,
+                    r.inset(4.0 * u),
+                    label,
+                    12.0 * u,
+                    THEME.text,
+                    1,
+                );
                 if inside && self.ui.clicked(r) {
                     chosen = Some(val.clone());
                 }
@@ -1185,7 +1791,15 @@ impl App {
         let cw = (area.w - 2.0 * m - gap * (cols - 1) as f32) / cols as f32;
         let ch = 46.0 * u;
 
-        let cats = [BlockCat::Event, BlockCat::Control, BlockCat::Pure, BlockCat::Look, BlockCat::Data, BlockCat::Net, BlockCat::Lua];
+        let cats = [
+            BlockCat::Event,
+            BlockCat::Control,
+            BlockCat::Pure,
+            BlockCat::Look,
+            BlockCat::Data,
+            BlockCat::Net,
+            BlockCat::Lua,
+        ];
         let mut total = 12.0 * u;
         for c in cats {
             let n = ALL_BLOCKS.iter().filter(|k| k.cat() == c).count();
@@ -1206,10 +1820,15 @@ impl App {
         for c in cats {
             let col = cat_color(c);
             if y + 24.0 * u >= area.y && y <= area.y + area.h {
-                self.cv.text(cat_name(c), m + 2.0 * u, y + 9.0 * u, 11.0 * u, col, 0);
+                self.cv
+                    .text(cat_name(c), m + 2.0 * u, y + 9.0 * u, 11.0 * u, col, 0);
             }
             y += 24.0 * u;
-            let items: Vec<BlockKind> = ALL_BLOCKS.iter().copied().filter(|k| k.cat() == c).collect();
+            let items: Vec<BlockKind> = ALL_BLOCKS
+                .iter()
+                .copied()
+                .filter(|k| k.cat() == c)
+                .collect();
             for (idx, kind) in items.iter().enumerate() {
                 let col_i = idx % cols;
                 if idx > 0 && col_i == 0 {
@@ -1219,10 +1838,36 @@ impl App {
                 if r.y + r.h >= area.y && r.y <= area.y + area.h {
                     let held = inside && self.ui.held(r);
                     self.cv.fill_rect(r.x, r.y, r.w, r.h, BODY, 8.0 * u);
-                    self.cv.fill_rect_corners(r.x, r.y, r.w, 8.0 * u, if held { col.shade(1.25) } else { col }, [12.0 * u, 12.0 * u, 0.0, 0.0]);
-                    self.cv.stroke_rect(r.x, r.y, r.w, r.h, 1.0, if held { col } else { Color::WHITE.alpha(0.14) }, 8.0 * u);
-                    self.ui.label(&mut self.cv, Rect::new(r.x + 10.0 * u, r.y + 8.0 * u, r.w - 16.0 * u, r.h - 8.0 * u), kind.title(), 12.5 * u, Color::WHITE, 0);
-                    if inside && held && self.ui.p.travel < 7.0 * u && self.now - self.bp_press_t > 0.5 {
+                    self.cv.fill_rect_corners(
+                        r.x,
+                        r.y,
+                        r.w,
+                        8.0 * u,
+                        if held { col.shade(1.25) } else { col },
+                        [12.0 * u, 12.0 * u, 0.0, 0.0],
+                    );
+                    self.cv.stroke_rect(
+                        r.x,
+                        r.y,
+                        r.w,
+                        r.h,
+                        1.0,
+                        if held { col } else { Color::WHITE.alpha(0.14) },
+                        8.0 * u,
+                    );
+                    self.ui.label(
+                        &mut self.cv,
+                        Rect::new(r.x + 10.0 * u, r.y + 8.0 * u, r.w - 16.0 * u, r.h - 8.0 * u),
+                        kind.title(),
+                        12.5 * u,
+                        Color::WHITE,
+                        0,
+                    );
+                    if inside
+                        && held
+                        && self.ui.p.travel < 7.0 * u
+                        && self.now - self.bp_press_t > 0.5
+                    {
                         self.bp_info = Some((None, *kind));
                         self.scroll_bp = 0.0;
                         (self.ui.p.sx, self.ui.p.sy) = (-1000.0, -1000.0);
@@ -1238,8 +1883,13 @@ impl App {
 
         if let Some(kind) = picked {
             let ni = self.node_idx();
-            let def_tgt = if self.sel.is_some() { "self".to_string() } else {
-                self.pr.nodes[ni].elems.first().map_or("self".to_string(), |e| e.id.clone())
+            let def_tgt = if self.sel.is_some() {
+                "self".to_string()
+            } else {
+                self.pr.nodes[ni]
+                    .elems
+                    .first()
+                    .map_or("self".to_string(), |e| e.id.clone())
             };
             let (cx, cy) = self.bp_view_center();
             let spawn = self.bp_spawn.take();
@@ -1253,7 +1903,10 @@ impl App {
                 (nb.x, nb.y) = (x, y - HDR - ROW / 2.0);
                 if let Some((from, slot, data)) = link {
                     if data {
-                        if let Some(f) = blocks::fields(nb.kind).into_iter().find(|f| f.pin && f.idx >= 1) {
+                        if let Some(f) = blocks::fields(nb.kind)
+                            .into_iter()
+                            .find(|f| f.pin && f.idx >= 1)
+                        {
                             nb.ins[f.idx as usize - 1] = from;
                         }
                     } else if blocks::has_exec_in(nb.kind) {
@@ -1271,17 +1924,29 @@ impl App {
     }
 
     fn draw_blocks_docs(&mut self, area: Rect) {
-        let (g, u) = (self.g, self.ui.u);
+        let u = self.ui.u;
         let m = 14.0 * u;
         let cw = (area.w - 2.0 * m).min(680.0 * u);
         let x0 = (area.w - cw) * 0.5;
-        let cats = [BlockCat::Event, BlockCat::Control, BlockCat::Pure, BlockCat::Look, BlockCat::Data, BlockCat::Net, BlockCat::Lua];
+        let cats = [
+            BlockCat::Event,
+            BlockCat::Control,
+            BlockCat::Pure,
+            BlockCat::Look,
+            BlockCat::Data,
+            BlockCat::Net,
+            BlockCat::Lua,
+        ];
 
         let card_h = |kind: BlockKind| -> f32 {
             let d = kind.doc();
             let sum_lines = (d.summary.chars().count().max(1)).div_ceil(46) as f32;
             let pin_lines = (d.pins.chars().count().max(1)).div_ceil(48) as f32;
-            let ex_lines = if d.example.is_empty() { 0.0 } else { (d.example.chars().count().max(1)).div_ceil(48) as f32 };
+            let ex_lines = if d.example.is_empty() {
+                0.0
+            } else {
+                (d.example.chars().count().max(1)).div_ceil(48) as f32
+            };
             36.0 * u + (sum_lines + pin_lines + ex_lines) * 15.5 * u + 14.0 * u
         };
 
@@ -1326,30 +1991,70 @@ impl App {
         for c in cats {
             let col = cat_color(c);
             if y + 26.0 * u >= area.y && y <= area.y + area.h {
-                self.cv.text(cat_name(c), x0 + 2.0 * u, y + 11.0 * u, 12.0 * u, col, 0);
+                self.cv
+                    .text(cat_name(c), x0 + 2.0 * u, y + 11.0 * u, 12.0 * u, col, 0);
             }
             y += 26.0 * u;
             for kind in ALL_BLOCKS.iter().copied().filter(|k| k.cat() == c) {
                 let d = kind.doc();
                 let sl = wrap_lines(d.summary, max_chars);
                 let pl = wrap_lines(d.pins, max_chars);
-                let el = if d.example.is_empty() { Vec::new() } else { wrap_lines(&format!("Пример: {}", d.example), max_chars) };
+                let el = if d.example.is_empty() {
+                    Vec::new()
+                } else {
+                    wrap_lines(&format!("Пример: {}", d.example), max_chars)
+                };
                 let ch = 34.0 * u + (sl.len() + pl.len() + el.len()) as f32 * 15.5 * u + 10.0 * u;
                 if y + ch >= area.y && y <= area.y + area.h {
                     self.cv.fill_rect(x0, y, cw, ch, THEME.panel, 10.0 * u);
-                    self.cv.fill_rect_corners(x0, y, cw, 5.0 * u, col, [10.0 * u, 10.0 * u, 0.0, 0.0]);
-                    self.ui.label(&mut self.cv, Rect::new(x0 + 12.0 * u, y + 7.0 * u, cw - 24.0 * u, 20.0 * u), kind.title(), 13.5 * u, Color::WHITE, 0);
+                    self.cv.fill_rect_corners(
+                        x0,
+                        y,
+                        cw,
+                        5.0 * u,
+                        col,
+                        [10.0 * u, 10.0 * u, 0.0, 0.0],
+                    );
+                    self.ui.label(
+                        &mut self.cv,
+                        Rect::new(x0 + 12.0 * u, y + 7.0 * u, cw - 24.0 * u, 20.0 * u),
+                        kind.title(),
+                        13.5 * u,
+                        Color::WHITE,
+                        0,
+                    );
                     let mut ty = y + 30.0 * u;
                     for line in &sl {
-                        self.ui.label(&mut self.cv, Rect::new(x0 + 12.0 * u, ty, cw - 24.0 * u, 15.0 * u), line, 11.5 * u, THEME.text, 0);
+                        self.ui.label(
+                            &mut self.cv,
+                            Rect::new(x0 + 12.0 * u, ty, cw - 24.0 * u, 15.0 * u),
+                            line,
+                            11.5 * u,
+                            THEME.text,
+                            0,
+                        );
                         ty += 15.5 * u;
                     }
                     for line in &pl {
-                        self.ui.label(&mut self.cv, Rect::new(x0 + 12.0 * u, ty, cw - 24.0 * u, 15.0 * u), line, 11.0 * u, THEME.dim, 0);
+                        self.ui.label(
+                            &mut self.cv,
+                            Rect::new(x0 + 12.0 * u, ty, cw - 24.0 * u, 15.0 * u),
+                            line,
+                            11.0 * u,
+                            THEME.dim,
+                            0,
+                        );
                         ty += 15.5 * u;
                     }
                     for line in &el {
-                        self.ui.label(&mut self.cv, Rect::new(x0 + 12.0 * u, ty, cw - 24.0 * u, 15.0 * u), line, 11.0 * u, THEME.acc, 0);
+                        self.ui.label(
+                            &mut self.cv,
+                            Rect::new(x0 + 12.0 * u, ty, cw - 24.0 * u, 15.0 * u),
+                            line,
+                            11.0 * u,
+                            THEME.acc,
+                            0,
+                        );
                         ty += 15.5 * u;
                     }
                 }
@@ -1359,5 +2064,4 @@ impl App {
         }
         self.cv.reset_clip();
     }
-
 }

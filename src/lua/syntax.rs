@@ -20,16 +20,57 @@ pub struct Token {
 }
 
 pub const KEYWORDS: &[&str] = &[
-    "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in", "local", "nil", "not", "or",
-    "repeat", "return", "then", "true", "until", "while",
+    "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in",
+    "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
 ];
 
 /// Имена, которые даёт сам движок (подсвечиваются как API).
 pub const API_NAMES: &[&str] = &[
-    "ready", "go", "back", "wait", "res", "orientation", "self", "exists", "node", "get_node", "print", "pairs", "ipairs", "type",
-    "tostring", "tonumber", "math", "string", "table", "os", "io", "pcall", "error", "assert", "select", "next", "unpack",
-    "setmetatable", "getmetatable", "rawget", "rawset", "coroutine", "utf8", "load", "require",
-    "watch", "unwatch", "events", "preload", "connect", "disconnect", "emit", "bind", "set_texture", "texture",
+    "ready",
+    "go",
+    "back",
+    "wait",
+    "res",
+    "orientation",
+    "self",
+    "exists",
+    "node",
+    "get_node",
+    "print",
+    "pairs",
+    "ipairs",
+    "type",
+    "tostring",
+    "tonumber",
+    "math",
+    "string",
+    "table",
+    "os",
+    "io",
+    "pcall",
+    "error",
+    "assert",
+    "select",
+    "next",
+    "unpack",
+    "setmetatable",
+    "getmetatable",
+    "rawget",
+    "rawset",
+    "coroutine",
+    "utf8",
+    "load",
+    "require",
+    "watch",
+    "unwatch",
+    "events",
+    "preload",
+    "connect",
+    "disconnect",
+    "emit",
+    "bind",
+    "set_texture",
+    "texture",
 ];
 
 pub fn is_keyword(s: &str) -> bool {
@@ -53,7 +94,8 @@ pub fn is_reserved(s: &str) -> bool {
 
 const OPS3: &[&str] = &["...", "..=", "<<=", ">>=", "//=", "**="];
 const OPS2: &[&str] = &[
-    "..", "==", "~=", "!=", "<=", ">=", "//", "::", "<<", ">>", "**", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=",
+    "..", "==", "~=", "!=", "<=", ">=", "//", "::", "<<", ">>", "**", "+=", "-=", "*=", "/=", "%=",
+    "&=", "|=", "^=",
 ];
 
 fn long_bracket(src: &[char], i: usize) -> Option<usize> {
@@ -65,7 +107,11 @@ fn long_bracket(src: &[char], i: usize) -> Option<usize> {
     while src.get(j) == Some(&'=') {
         j += 1;
     }
-    if src.get(j) == Some(&'[') { Some(j - i - 1) } else { None }
+    if src.get(j) == Some(&'[') {
+        Some(j - i - 1)
+    } else {
+        None
+    }
 }
 
 fn skip_long(src: &[char], from: usize, level: usize) -> usize {
@@ -111,7 +157,11 @@ pub fn lex(src: &[char]) -> Vec<Token> {
                 }
             }
             kind = Kind::Comment;
-        } else if c == '@' && src.get(i + 1).map_or(false, |d| d.is_ascii_alphabetic() || *d == '_') {
+        } else if c == '@'
+            && src
+                .get(i + 1)
+                .map_or(false, |d| d.is_ascii_alphabetic() || *d == '_')
+        {
             i += 1;
             while i < n && (src[i].is_ascii_alphanumeric() || src[i] == '_') {
                 i += 1;
@@ -122,13 +172,23 @@ pub fn lex(src: &[char]) -> Vec<Token> {
                 i += 1;
             }
             let w: String = src[start..i].iter().collect();
-            kind = if is_keyword(&w) { Kind::Keyword } else { Kind::Name };
-        } else if c.is_ascii_digit() || (c == '.' && src.get(i + 1).map_or(false, |d| d.is_ascii_digit())) {
+            kind = if is_keyword(&w) {
+                Kind::Keyword
+            } else {
+                Kind::Name
+            };
+        } else if c.is_ascii_digit()
+            || (c == '.' && src.get(i + 1).map_or(false, |d| d.is_ascii_digit()))
+        {
             let hex = c == '0' && matches!(src.get(i + 1), Some('x') | Some('X'));
             i += if hex { 2 } else { 0 };
             while i < n {
                 let d = src[i];
-                let exp = if hex { matches!(d, 'p' | 'P') } else { matches!(d, 'e' | 'E') };
+                let exp = if hex {
+                    matches!(d, 'p' | 'P')
+                } else {
+                    matches!(d, 'e' | 'E')
+                };
                 if d.is_ascii_alphanumeric() || d == '.' || d == '_' {
                     i += 1;
                     if exp && matches!(src.get(i), Some('+') | Some('-')) {
@@ -168,7 +228,11 @@ pub fn lex(src: &[char]) -> Vec<Token> {
             }
             kind = Kind::Op;
         }
-        out.push(Token { kind, start, end: i });
+        out.push(Token {
+            kind,
+            start,
+            end: i,
+        });
     }
     out
 }
@@ -187,13 +251,29 @@ pub const C_VAR: i32 = 8;
 pub const C_ASSIGN: i32 = 9;
 
 pub fn is_compound(op: &str) -> bool {
-    matches!(op, "+=" | "-=" | "*=" | "/=" | "//=" | "%=" | "**=" | "^=" | "&=" | "|=" | "<<=" | ">>=" | "..=")
+    matches!(
+        op,
+        "+=" | "-="
+            | "*="
+            | "/="
+            | "//="
+            | "%="
+            | "**="
+            | "^="
+            | "&="
+            | "|="
+            | "<<="
+            | ">>="
+            | "..="
+    )
 }
 
 /// Классы для текста (индексы в символах).
 pub fn classify(chars: &[char], vars: &[String]) -> Vec<(usize, usize, i32)> {
     let toks = lex(chars);
-    let sig: Vec<usize> = (0..toks.len()).filter(|&i| !matches!(toks[i].kind, Kind::Space | Kind::Comment)).collect();
+    let sig: Vec<usize> = (0..toks.len())
+        .filter(|&i| !matches!(toks[i].kind, Kind::Space | Kind::Comment))
+        .collect();
     let mut class = vec![C_TEXT; toks.len()];
     for (si, &ti) in sig.iter().enumerate() {
         let t = toks[ti];
@@ -211,11 +291,19 @@ pub fn classify(chars: &[char], vars: &[String]) -> Vec<(usize, usize, i32)> {
             Kind::Str => C_STRING,
             Kind::Number => C_NUMBER,
             Kind::Op => {
-                if is_compound(&text) { C_ASSIGN } else { C_OP }
+                if is_compound(&text) {
+                    C_ASSIGN
+                } else {
+                    C_OP
+                }
             }
             Kind::Name => {
                 if prev_dot {
-                    if next_paren { C_FUNC } else { C_TEXT }
+                    if next_paren {
+                        C_FUNC
+                    } else {
+                        C_TEXT
+                    }
                 } else if vars.iter().any(|v| *v == text) {
                     C_VAR
                 } else if API_NAMES.contains(&text.as_str()) {
@@ -234,7 +322,11 @@ pub fn classify(chars: &[char], vars: &[String]) -> Vec<(usize, usize, i32)> {
             class[i] = C_COMMENT;
         }
     }
-    toks.iter().enumerate().filter(|(i, _)| class[*i] != C_TEXT).map(|(i, t)| (t.start, t.end, class[i])).collect()
+    toks.iter()
+        .enumerate()
+        .filter(|(i, _)| class[*i] != C_TEXT)
+        .map(|(i, t)| (t.start, t.end, class[i]))
+        .collect()
 }
 
 /// (начало, конец, класс) в позициях UTF-16 — так их ждёт Android.
@@ -248,7 +340,10 @@ pub fn highlight(code: &str, vars: &[String]) -> Vec<(usize, usize, i32)> {
         acc += c.len_utf16();
     }
     u16pos.push(acc);
-    classify(&chars, vars).into_iter().map(|(a, b, c)| (u16pos[a], u16pos[b], c)).collect()
+    classify(&chars, vars)
+        .into_iter()
+        .map(|(a, b, c)| (u16pos[a], u16pos[b], c))
+        .collect()
 }
 
 /// Весь текст кусками (текст, класс) — для рисования примеров кода в самом приложении.
@@ -270,7 +365,10 @@ pub fn segments(code: &str, vars: &[String]) -> Vec<(String, i32)> {
 }
 
 /// Палитра подсветки (та же, что в Java-редакторе).
-pub const PALETTE: [u32; 10] = [0xabb2bf, 0xc678dd, 0x98c379, 0xd19a66, 0x5c6370, 0x56b6c2, 0x61afef, 0xe5c07b, 0xf78c6c, 0xff79c6];
+pub const PALETTE: [u32; 10] = [
+    0xabb2bf, 0xc678dd, 0x98c379, 0xd19a66, 0x5c6370, 0x56b6c2, 0x61afef, 0xe5c07b, 0xf78c6c,
+    0xff79c6,
+];
 
 #[cfg(test)]
 mod tests {
@@ -284,6 +382,9 @@ mod tests {
         assert!(h.iter().any(|x| x.2 == C_COMMENT));
         assert!(h.iter().any(|x| x.2 == C_KEYWORD));
         let seg = segments("go(\"a\")", &[]);
-        assert_eq!(seg.iter().map(|s| s.0.as_str()).collect::<String>(), "go(\"a\")");
+        assert_eq!(
+            seg.iter().map(|s| s.0.as_str()).collect::<String>(),
+            "go(\"a\")"
+        );
     }
 }

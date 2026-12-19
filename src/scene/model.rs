@@ -1,5 +1,5 @@
 use super::blocks::Block;
-use crate::core::types::{Color, FpsMode, Orientation};
+use crate::core::types::{Color, FpsMode, GradStop, Gradient2D, Orientation};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ElemType {
@@ -101,6 +101,13 @@ pub struct Element {
     pub on_floor: bool,
     pub on_wall: bool,
     pub on_ceiling: bool,
+    /// Заливка прогресс-бара / фигуры: 0 = цвет, 1 = 1D градиент, 2 = 2D градиент, 3 = текстура.
+    pub fill_mode: u8,
+    pub fill_texture: String,
+    pub grad_1d: Vec<GradStop>,
+    pub grad_2d: Option<Gradient2D>,
+    /// Необязательная текстура фона прогресс-бара.
+    pub bg_texture: String,
 }
 
 impl Default for Element {
@@ -159,6 +166,11 @@ impl Default for Element {
             on_floor: false,
             on_wall: false,
             on_ceiling: false,
+            fill_mode: 0,
+            fill_texture: String::new(),
+            grad_1d: Vec::new(),
+            grad_2d: None,
+            bg_texture: String::new(),
         }
     }
 }
@@ -193,7 +205,6 @@ impl Default for Node {
         }
     }
 }
-
 
 #[derive(Clone, Debug, Default)]
 pub struct InstScript {
@@ -268,7 +279,11 @@ impl Node {
                     y += e.y;
                 }
             }
-            cur = if e.parent.is_empty() { None } else { self.find_idx(&e.parent) };
+            cur = if e.parent.is_empty() {
+                None
+            } else {
+                self.find_idx(&e.parent)
+            };
             depth += 1;
         }
         (x, y)
@@ -280,7 +295,12 @@ impl Node {
         let pid = &self.elems[p].id;
         let max_x = self.elems[p].w - GAP;
         let (mut x, mut y, mut row, mut at) = (GAP, GAP, 0.0f32, (GAP, GAP));
-        for (i, e) in self.elems.iter().enumerate().filter(|(_, e)| &e.parent == pid) {
+        for (i, e) in self
+            .elems
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| &e.parent == pid)
+        {
             if x > GAP && x + e.w > max_x {
                 x = GAP;
                 y += row + GAP;
@@ -310,13 +330,20 @@ impl Node {
                 return false;
             }
             // ребёнок, прокрученный за край контейнера, не виден и не нажимается
-            if let Some(p) = self.find_idx(&e.parent).filter(|&p| playing && self.elems[p].layout) {
+            if let Some(p) = self
+                .find_idx(&e.parent)
+                .filter(|&p| playing && self.elems[p].layout)
+            {
                 let y = self.flow(p, i).0 .1 - self.elems[p].scroll;
                 if y + e.h <= 0.0 || y >= self.elems[p].h {
                     return false;
                 }
             }
-            cur = if e.parent.is_empty() { None } else { self.find_idx(&e.parent) };
+            cur = if e.parent.is_empty() {
+                None
+            } else {
+                self.find_idx(&e.parent)
+            };
             depth += 1;
         }
         true
@@ -333,15 +360,24 @@ impl Node {
             if e.id == ancestor_id {
                 return true;
             }
-            cur = if e.parent.is_empty() { None } else { self.find_idx(&e.parent) };
+            cur = if e.parent.is_empty() {
+                None
+            } else {
+                self.find_idx(&e.parent)
+            };
             depth += 1;
         }
         false
     }
 
-
     /// Разворачивает вложенные ноды-экземпляры (`ElemType::Instance`) с учётом переопределений.
-    pub fn collect_instance_scripts(&self, all_nodes: &[Node], depth: usize, prefix: &str, out: &mut Vec<InstScript>) {
+    pub fn collect_instance_scripts(
+        &self,
+        all_nodes: &[Node],
+        depth: usize,
+        prefix: &str,
+        out: &mut Vec<InstScript>,
+    ) {
         if depth > 4 {
             return;
         }
@@ -349,8 +385,15 @@ impl Node {
             if el.ty != ElemType::Instance {
                 continue;
             }
-            let anchor_id = if prefix.is_empty() { el.id.clone() } else { format!("{prefix}_{}", el.id) };
-            let Some(src_raw) = all_nodes.iter().find(|n| n.id == el.source || n.name == el.source) else {
+            let anchor_id = if prefix.is_empty() {
+                el.id.clone()
+            } else {
+                format!("{prefix}_{}", el.id)
+            };
+            let Some(src_raw) = all_nodes
+                .iter()
+                .find(|n| n.id == el.source || n.name == el.source)
+            else {
                 continue;
             };
             if src_raw.id == self.id {
@@ -387,7 +430,10 @@ impl Node {
             let anchor_id = anchor.id.clone();
             out.elems.push(anchor);
 
-            let Some(src_raw) = all_nodes.iter().find(|n| n.id == el.source || n.name == el.source) else {
+            let Some(src_raw) = all_nodes
+                .iter()
+                .find(|n| n.id == el.source || n.name == el.source)
+            else {
                 continue;
             };
             if src_raw.id == self.id {
@@ -397,10 +443,19 @@ impl Node {
             let start_idx = out.elems.len();
             // рамка экземпляра = габариты содержимого исходной ноды (x, y экземпляра = левый верхний угол)
             let mut bbox: Option<(f32, f32, f32, f32)> = None;
-            for ch in src.elems.iter().filter(|c| c.parent.is_empty() && c.w > 0.0 && c.h > 0.0) {
+            for ch in src
+                .elems
+                .iter()
+                .filter(|c| c.parent.is_empty() && c.w > 0.0 && c.h > 0.0)
+            {
                 bbox = Some(match bbox {
                     None => (ch.x, ch.y, ch.x + ch.w, ch.y + ch.h),
-                    Some((a, b, c, d)) => (a.min(ch.x), b.min(ch.y), c.max(ch.x + ch.w), d.max(ch.y + ch.h)),
+                    Some((a, b, c, d)) => (
+                        a.min(ch.x),
+                        b.min(ch.y),
+                        c.max(ch.x + ch.w),
+                        d.max(ch.y + ch.h),
+                    ),
                 });
             }
             let bbox = bbox.map(|(a, b, c, d)| (a, b, c - a, d - b));
@@ -434,7 +489,10 @@ impl Node {
             for (k, v) in &el.overrides {
                 if let Some((cid, prop)) = k.split_once('.') {
                     let target_id = format!("{}_{}", anchor_id, cid);
-                    if let Some(ch) = out.elems[start_idx..].iter_mut().find(|c| c.id == target_id) {
+                    if let Some(ch) = out.elems[start_idx..]
+                        .iter_mut()
+                        .find(|c| c.id == target_id)
+                    {
                         apply_override(ch, prop, v);
                     }
                     continue;
@@ -452,22 +510,34 @@ impl Node {
                 }
                 match k.as_str() {
                     "text" => {
-                        if let Some(ch) = out.elems[start_idx..].iter_mut().find(|c| matches!(c.ty, ElemType::Text | ElemType::Button | ElemType::Rect)) {
+                        if let Some(ch) = out.elems[start_idx..].iter_mut().find(|c| {
+                            matches!(c.ty, ElemType::Text | ElemType::Button | ElemType::Rect)
+                        }) {
                             ch.text = v.clone();
                         }
                     }
                     "color" => {
-                        if let Some(ch) = out.elems[start_idx..].iter_mut().find(|c| c.ty != ElemType::Image) {
+                        if let Some(ch) = out.elems[start_idx..]
+                            .iter_mut()
+                            .find(|c| c.ty != ElemType::Image)
+                        {
                             ch.color = Color::parse(v, ch.color);
                         }
                     }
                     "icon" | "texture" | "image" => {
-                        if let Some(ch) = out.elems[start_idx..].iter_mut().rev().find(|c| c.ty == ElemType::Image) {
+                        if let Some(ch) = out.elems[start_idx..]
+                            .iter_mut()
+                            .rev()
+                            .find(|c| c.ty == ElemType::Image)
+                        {
                             ch.text = v.clone();
                         }
                     }
                     "value" | "max_value" => {
-                        if let Some(ch) = out.elems[start_idx..].iter_mut().find(|c| c.ty == ElemType::Bar) {
+                        if let Some(ch) = out.elems[start_idx..]
+                            .iter_mut()
+                            .find(|c| c.ty == ElemType::Bar)
+                        {
                             apply_override(ch, k, v);
                         }
                     }
@@ -539,7 +609,13 @@ impl Node {
         let n = self.elems.len();
         let mut visited = vec![false; n];
         let mut out = Vec::with_capacity(n);
-        fn visit(elems: &[Element], i: usize, depth: usize, visited: &mut [bool], out: &mut Vec<(usize, usize)>) {
+        fn visit(
+            elems: &[Element],
+            i: usize,
+            depth: usize,
+            visited: &mut [bool],
+            out: &mut Vec<(usize, usize)>,
+        ) {
             if i >= elems.len() || visited[i] {
                 return;
             }
@@ -573,7 +649,10 @@ impl Node {
         let mut names: Vec<(String, bool)> = Vec::new();
         let mut add = |name: &str, from_intercept: bool| {
             let t = name.trim();
-            if t.is_empty() || t.chars().next().map_or(true, |c| c.is_ascii_digit()) || !t.chars().all(|c| c.is_alphanumeric() || c == '_') {
+            if t.is_empty()
+                || t.chars().next().map_or(true, |c| c.is_ascii_digit())
+                || !t.chars().all(|c| c.is_alphanumeric() || c == '_')
+            {
                 return;
             }
             if let Some(ex) = names.iter_mut().find(|(n, _)| n == t) {
@@ -631,7 +710,12 @@ impl Node {
         names
             .into_iter()
             .map(|(name, ic)| {
-                let value = self.vars.iter().find(|v| v.name == name).map(|v| v.value.clone()).unwrap_or(VarValue::Int(0));
+                let value = self
+                    .vars
+                    .iter()
+                    .find(|v| v.name == name)
+                    .map(|v| v.value.clone())
+                    .unwrap_or(VarValue::Int(0));
                 (Var { name, value }, ic)
             })
             .collect()
@@ -770,6 +854,8 @@ pub struct Project {
     pub orientation: Orientation,
     /// Частота кадров при запуске игры.
     pub fps: FpsMode,
+    /// Соотношение сторон «длинная/короткая» окна игры (0 = по устройству). Сцена вписывается с полосами, а не меняет размер.
+    pub ratio: f32,
     pub start: String,
     pub editor_cur: String,
     pub editor_tabs: Vec<String>,
@@ -790,6 +876,7 @@ impl Default for Project {
             dir: String::new(),
             orientation: Orientation::Landscape,
             fps: FpsMode::Device,
+            ratio: 0.0,
             start: String::new(),
             editor_cur: String::new(),
             editor_tabs: Vec::new(),
@@ -836,24 +923,53 @@ impl Project {
         }
     }
 
-
     pub fn default_package_for(name: &str) -> String {
         let mut slug = String::new();
         for ch in name.chars() {
             let mapped = match ch {
-                'а' | 'А' => "a", 'б' | 'Б' => "b", 'в' | 'В' => "v", 'г' | 'Г' => "g",
-                'д' | 'Д' => "d", 'е' | 'Е' | 'ё' | 'Ё' | 'э' | 'Э' => "e",
-                'ж' | 'Ж' => "zh", 'з' | 'З' => "z", 'и' | 'И' | 'і' | 'І' | 'ї' | 'Ї' => "i",
-                'й' | 'Й' => "y", 'к' | 'К' => "k", 'л' | 'Л' => "l", 'м' | 'М' => "m",
-                'н' | 'Н' => "n", 'о' | 'О' => "o", 'п' | 'П' => "p", 'р' | 'Р' => "r",
-                'с' | 'С' => "s", 'т' | 'Т' => "t", 'у' | 'У' => "u", 'ф' | 'Ф' => "f",
-                'х' | 'Х' => "h", 'ц' | 'Ц' => "ts", 'ч' | 'Ч' => "ch", 'ш' | 'Ш' => "sh",
-                'щ' | 'Щ' => "sch", 'ы' | 'Ы' => "y", 'ю' | 'Ю' => "yu", 'я' | 'Я' => "ya",
-                'є' | 'Є' => "ye", 'ґ' | 'Ґ' => "g",
-                'a'..='z' | '0'..='9' | '_' => { slug.push(ch); continue; }
-                'A'..='Z' => { slug.push(ch.to_ascii_lowercase()); continue; }
+                'а' | 'А' => "a",
+                'б' | 'Б' => "b",
+                'в' | 'В' => "v",
+                'г' | 'Г' => "g",
+                'д' | 'Д' => "d",
+                'е' | 'Е' | 'ё' | 'Ё' | 'э' | 'Э' => "e",
+                'ж' | 'Ж' => "zh",
+                'з' | 'З' => "z",
+                'и' | 'И' | 'і' | 'І' | 'ї' | 'Ї' => "i",
+                'й' | 'Й' => "y",
+                'к' | 'К' => "k",
+                'л' | 'Л' => "l",
+                'м' | 'М' => "m",
+                'н' | 'Н' => "n",
+                'о' | 'О' => "o",
+                'п' | 'П' => "p",
+                'р' | 'Р' => "r",
+                'с' | 'С' => "s",
+                'т' | 'Т' => "t",
+                'у' | 'У' => "u",
+                'ф' | 'Ф' => "f",
+                'х' | 'Х' => "h",
+                'ц' | 'Ц' => "ts",
+                'ч' | 'Ч' => "ch",
+                'ш' | 'Ш' => "sh",
+                'щ' | 'Щ' => "sch",
+                'ы' | 'Ы' => "y",
+                'ю' | 'Ю' => "yu",
+                'я' | 'Я' => "ya",
+                'є' | 'Є' => "ye",
+                'ґ' | 'Ґ' => "g",
+                'a'..='z' | '0'..='9' | '_' => {
+                    slug.push(ch);
+                    continue;
+                }
+                'A'..='Z' => {
+                    slug.push(ch.to_ascii_lowercase());
+                    continue;
+                }
                 ' ' | '-' | '.' => {
-                    if !slug.is_empty() && !slug.ends_with('_') { slug.push('_'); }
+                    if !slug.is_empty() && !slug.ends_with('_') {
+                        slug.push('_');
+                    }
                     continue;
                 }
                 _ => continue,
@@ -861,7 +977,11 @@ impl Project {
             slug.push_str(mapped);
         }
         let slug = slug.trim_matches('_');
-        let mut final_slug = if slug.is_empty() { "game".to_string() } else { slug.to_string() };
+        let mut final_slug = if slug.is_empty() {
+            "game".to_string()
+        } else {
+            slug.to_string()
+        };
         if !final_slug.as_bytes()[0].is_ascii_lowercase() {
             final_slug.insert(0, 'g');
         }
@@ -870,7 +990,11 @@ impl Project {
 
     pub fn effective_app_name(&self) -> String {
         let s = self.app_name.trim();
-        if s.is_empty() { self.name.clone() } else { s.to_string() }
+        if s.is_empty() {
+            self.name.clone()
+        } else {
+            s.to_string()
+        }
     }
 
     pub fn effective_package_name(&self) -> String {
@@ -883,7 +1007,11 @@ impl Project {
 
     pub fn effective_version(&self) -> String {
         let s = self.version.trim();
-        if s.is_empty() { "1.0".into() } else { s.to_string() }
+        if s.is_empty() {
+            "1.0".into()
+        } else {
+            s.to_string()
+        }
     }
 
     pub fn node_tsene_rel(&self, n: &Node) -> String {
@@ -900,12 +1028,20 @@ impl Project {
 
     pub fn img_rel(&self, text: &str) -> String {
         let r = super::res::rel(text);
-        if r.contains('/') { r } else { super::res::join(&self.paths.images, &r) }
+        if r.contains('/') {
+            r
+        } else {
+            super::res::join(&self.paths.images, &r)
+        }
     }
 
     pub fn sound_rel(&self, text: &str) -> String {
         let r = super::res::rel(text);
-        if r.contains('/') { r } else { super::res::join(&self.paths.sounds, &r) }
+        if r.contains('/') {
+            r
+        } else {
+            super::res::join(&self.paths.sounds, &r)
+        }
     }
 
     pub fn var_names(&self) -> Vec<String> {

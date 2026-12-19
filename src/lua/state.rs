@@ -17,6 +17,12 @@ pub struct Lua {
 }
 unsafe impl Send for Lua {}
 
+impl Default for Lua {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Lua {
     /// Новое состояние со стандартными библиотеками.
     pub fn new() -> Lua {
@@ -89,7 +95,10 @@ impl L {
         unsafe { lua_pushcclosure(self.0, f, 0) }
     }
     /// Функция с одним upvalue — указателем на состояние приложения.
-    pub fn push_fn_with(self, f: lua_CFunction, data: *mut std::ffi::c_void) {
+    ///
+    /// # Safety
+    /// `data` должен оставаться валидным, пока Lua-функция может быть вызвана.
+    pub unsafe fn push_fn_with(self, f: lua_CFunction, data: *mut std::ffi::c_void) {
         unsafe {
             lua_pushlightuserdata(self.0, data);
             lua_pushcclosure(self.0, f, 1);
@@ -123,7 +132,9 @@ impl L {
         self.push_fn(f);
         self.set_global(name);
     }
-    pub fn register_with(self, name: &str, f: lua_CFunction, data: *mut std::ffi::c_void) {
+    /// # Safety
+    /// См. [`Self::push_fn_with`].
+    pub unsafe fn register_with(self, name: &str, f: lua_CFunction, data: *mut std::ffi::c_void) {
         self.push_fn_with(f, data);
         self.set_global(name);
     }
@@ -142,7 +153,9 @@ impl L {
             if p.is_null() {
                 return None;
             }
-            Some(String::from_utf8_lossy(std::slice::from_raw_parts(p as *const u8, n)).into_owned())
+            Some(
+                String::from_utf8_lossy(std::slice::from_raw_parts(p as *const u8, n)).into_owned(),
+            )
         }
     }
     pub fn to_num(self, i: c_int) -> Option<f64> {
@@ -152,7 +165,11 @@ impl L {
             }
             let mut ok = 0;
             let v = lua_tonumberx(self.0, i, &mut ok);
-            if ok != 0 { Some(v) } else { None }
+            if ok != 0 {
+                Some(v)
+            } else {
+                None
+            }
         }
     }
     pub fn is_integer(self, i: c_int) -> bool {
@@ -167,7 +184,15 @@ impl L {
     /// Только загрузка (без запуска). Режим "t" — только текст.
     pub fn load(self, code: &str, chunk: &str) -> Result<(), String> {
         let name = cs(&format!("={chunk}"));
-        let r = unsafe { luaL_loadbufferx(self.0, code.as_ptr() as *const c_char, code.len(), name.as_ptr(), b"t\0".as_ptr() as *const c_char) };
+        let r = unsafe {
+            luaL_loadbufferx(
+                self.0,
+                code.as_ptr() as *const c_char,
+                code.len(),
+                name.as_ptr(),
+                b"t\0".as_ptr() as *const c_char,
+            )
+        };
         if r == LUA_OK {
             Ok(())
         } else {
@@ -214,19 +239,31 @@ impl L {
     /// Читаем строковое поле таблицы на вершине стека.
     pub fn field_str(self, k: &str) -> Option<String> {
         self.get_field(-1, k);
-        let r = if self.ty(-1) == LUA_TSTRING { self.to_str(-1) } else { None };
+        let r = if self.ty(-1) == LUA_TSTRING {
+            self.to_str(-1)
+        } else {
+            None
+        };
         self.pop(1);
         r
     }
     pub fn field_num(self, k: &str) -> Option<f64> {
         self.get_field(-1, k);
-        let r = if self.ty(-1) == LUA_TNUMBER { self.to_num(-1) } else { None };
+        let r = if self.ty(-1) == LUA_TNUMBER {
+            self.to_num(-1)
+        } else {
+            None
+        };
         self.pop(1);
         r
     }
     pub fn field_bool(self, k: &str) -> Option<bool> {
         self.get_field(-1, k);
-        let r = if self.ty(-1) == LUA_TBOOLEAN { Some(self.to_bool(-1)) } else { None };
+        let r = if self.ty(-1) == LUA_TBOOLEAN {
+            Some(self.to_bool(-1))
+        } else {
+            None
+        };
         self.pop(1);
         r
     }
@@ -270,8 +307,18 @@ pub fn fmt_float(f: f64) -> String {
         return if f > 0.0 { "inf".into() } else { "-inf".into() };
     }
     let mut buf = [0 as c_char; 64];
-    let n = unsafe { snprintf(buf.as_mut_ptr(), buf.len(), b"%.14g\0".as_ptr() as *const c_char, f) };
-    let s: String = buf[..n.max(0) as usize].iter().map(|&c| c as u8 as char).collect();
+    let n = unsafe {
+        snprintf(
+            buf.as_mut_ptr(),
+            buf.len(),
+            b"%.14g\0".as_ptr() as *const c_char,
+            f,
+        )
+    };
+    let s: String = buf[..n.max(0) as usize]
+        .iter()
+        .map(|&c| c as u8 as char)
+        .collect();
     if s.bytes().all(|b| b.is_ascii_digit() || b == b'-') {
         format!("{s}.0")
     } else {

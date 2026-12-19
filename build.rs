@@ -38,7 +38,12 @@ fn main() {
     }
     let lib = out.join("libpn_lua.a");
     let _ = std::fs::remove_file(&lib);
-    let st = Command::new(&ar).arg("crs").arg(&lib).args(&objs).status().unwrap_or_else(|e| panic!("не удалось запустить `{ar}`: {e}"));
+    let st = Command::new(&ar)
+        .arg("crs")
+        .arg(&lib)
+        .args(&objs)
+        .status()
+        .unwrap_or_else(|e| panic!("не удалось запустить `{ar}`: {e}"));
     assert!(st.success(), "ar не сработал");
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=pn_lua");

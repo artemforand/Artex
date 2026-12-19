@@ -1,4 +1,0 @@
-*.rs linguist-detectable=true
-*.cpp linguist-detectable=true
-*.h linguist-detectable=true
-*.lua linguist-detectable=true

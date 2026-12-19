@@ -41,8 +41,21 @@ extern "C" {
     pub fn luaL_newstate() -> *mut lua_State;
     pub fn luaL_openlibs(l: *mut lua_State);
     pub fn lua_close(l: *mut lua_State);
-    pub fn luaL_loadbufferx(l: *mut lua_State, buf: *const c_char, sz: usize, name: *const c_char, mode: *const c_char) -> c_int;
-    pub fn lua_pcallk(l: *mut lua_State, nargs: c_int, nres: c_int, errfunc: c_int, ctx: isize, k: *const c_void) -> c_int;
+    pub fn luaL_loadbufferx(
+        l: *mut lua_State,
+        buf: *const c_char,
+        sz: usize,
+        name: *const c_char,
+        mode: *const c_char,
+    ) -> c_int;
+    pub fn lua_pcallk(
+        l: *mut lua_State,
+        nargs: c_int,
+        nres: c_int,
+        errfunc: c_int,
+        ctx: isize,
+        k: *const c_void,
+    ) -> c_int;
 
     pub fn lua_gettop(l: *mut lua_State) -> c_int;
     pub fn lua_settop(l: *mut lua_State, idx: c_int);

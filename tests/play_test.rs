@@ -4,7 +4,15 @@ use pocketnodes::script::play::Play;
 use std::fs;
 
 fn elem(id: &str, ty: ElemType, x: f32, y: f32) -> Element {
-    Element { id: id.into(), ty, x, y, w: 100.0, h: 40.0, ..Default::default() }
+    Element {
+        id: id.into(),
+        ty,
+        x,
+        y,
+        w: 100.0,
+        h: 40.0,
+        ..Default::default()
+    }
 }
 
 fn setup(name: &str) -> (String, Project) {
@@ -71,17 +79,44 @@ function onTap()
 end
 "#,
     );
-    w("nodes/Меню/Меню.lua", "ready('res/nodes/Меню/label').text = 'в меню'\nvisits += 1\n");
-    let mut n1 = Node { id: "node1".into(), name: "node1".into(), script: "nodes/node1/node1.lua".into(), ..Default::default() };
-    n1.elems = vec![elem("text1", ElemType::Text, 0.0, 0.0), elem("button1", ElemType::Button, 10.0, 100.0), elem("button2", ElemType::Button, 10.0, 200.0)];
+    w(
+        "nodes/Меню/Меню.lua",
+        "ready('res/nodes/Меню/label').text = 'в меню'\nvisits += 1\n",
+    );
+    let mut n1 = Node {
+        id: "node1".into(),
+        name: "node1".into(),
+        script: "nodes/node1/node1.lua".into(),
+        ..Default::default()
+    };
+    n1.elems = vec![
+        elem("text1", ElemType::Text, 0.0, 0.0),
+        elem("button1", ElemType::Button, 10.0, 100.0),
+        elem("button2", ElemType::Button, 10.0, 200.0),
+    ];
     n1.elems[1].press = 0.8;
     n1.elems[2].script = "res/nodes/node1/button2.lua".into();
-    let n2 = Node { id: "node2".into(), name: "Меню".into(), script: "nodes/Меню/Меню.lua".into(), elems: vec![elem("label", ElemType::Text, 0.0, 0.0)], ..Default::default() };
+    let n2 = Node {
+        id: "node2".into(),
+        name: "Меню".into(),
+        script: "nodes/Меню/Меню.lua".into(),
+        elems: vec![elem("label", ElemType::Text, 0.0, 0.0)],
+        ..Default::default()
+    };
     let p = Project {
         dir: dir.clone(),
         start: "node1".into(),
         nodes: vec![n1, n2],
-        vars: vec![Var { name: "score".into(), value: VarValue::Int(5) }, Var { name: "visits".into(), value: VarValue::Int(0) }],
+        vars: vec![
+            Var {
+                name: "score".into(),
+                value: VarValue::Int(5),
+            },
+            Var {
+                name: "visits".into(),
+                value: VarValue::Int(0),
+            },
+        ],
         ..Default::default()
     };
     (dir, p)
@@ -145,13 +180,21 @@ fn play_api_and_python_ops() {
 #[test]
 fn script_errors_are_reported() {
     let (dir, mut p) = setup("err");
-    fs::write(format!("{dir}/nodes/node1/node1.lua"), "x = 1\nlocal y = nil + 1\n").unwrap();
+    fs::write(
+        format!("{dir}/nodes/node1/node1.lua"),
+        "x = 1\nlocal y = nil + 1\n",
+    )
+    .unwrap();
     let pl = Play::new();
     pl.start(&p, "node1");
     let e = pl.error();
     assert!(e.contains("node1.lua:2"), "ошибка без строки: {e}");
 
-    fs::write(format!("{dir}/nodes/node1/node1.lua"), "while true do end\n").unwrap();
+    fs::write(
+        format!("{dir}/nodes/node1/node1.lua"),
+        "while true do end\n",
+    )
+    .unwrap();
     pl.start(&p, "node1");
     assert!(pl.error().contains("завис"), "{}", pl.error());
 
@@ -259,7 +302,10 @@ AddListener("touch", fun)
     pl.touch(0, 2, 60.0, 125.0);
     pl.touch(0, 1, 60.0, 125.0);
     assert_eq!(pl.error(), "");
-    assert_eq!(pl.text("{log}"), "B(began,50):began:button1M(moved):moved:button1E(ended):ended:button1");
+    assert_eq!(
+        pl.text("{log}"),
+        "B(began,50):began:button1M(moved):moved:button1E(ended):ended:button1"
+    );
     assert_eq!(pl.text("{glog}"), "");
 
     // Touch outside button1 -> global node handlers

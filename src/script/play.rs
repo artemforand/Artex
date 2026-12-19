@@ -82,6 +82,7 @@ pub struct State {
     /// Исходные ноды проекта (без развёрнутых экземпляров): из них при каждом входе собирается сцена заново.
     pub orig: Vec<Node>,
     pub http_seq: u32,
+    pub spawn_depth: u32,
 }
 
 pub type Target = (usize, Option<usize>);
@@ -115,11 +116,18 @@ impl State {
             .or_else(|| nodes.iter().position(|n| stem(n) == rel))
             .or_else(|| {
                 let low = rel.to_lowercase();
-                nodes.iter().position(|n| n.name.to_lowercase() == low || stem(n).to_lowercase() == low)
+                nodes
+                    .iter()
+                    .position(|n| n.name.to_lowercase() == low || stem(n).to_lowercase() == low)
             })
     }
     pub fn node_names(&self) -> String {
-        self.pr.nodes.iter().map(|n| n.name.as_str()).collect::<Vec<_>>().join(", ")
+        self.pr
+            .nodes
+            .iter()
+            .map(|n| n.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
     }
     pub fn canon(n: &Node, e: Option<&Element>) -> String {
         match e {
@@ -132,7 +140,10 @@ impl State {
         let (rel, had) = res::res_rel(raw);
         let mut segs = res::split(&rel);
         let mut explicit = false;
-        if !segs.is_empty() && (segs[0] == "nodes" || segs[0] == "node") && (had || self.by_path(&segs[0]).is_none()) {
+        if !segs.is_empty()
+            && (segs[0] == "nodes" || segs[0] == "node")
+            && (had || self.by_path(&segs[0]).is_none())
+        {
             segs.remove(0);
             explicit = true;
         }
@@ -140,7 +151,9 @@ impl State {
             1 => {
                 if !explicit {
                     if let Some(ci) = self.by_path(&self.cur) {
-                        if let Some(ei) = self.pr.nodes[ci].elems.iter().position(|e| e.id == segs[0]) {
+                        if let Some(ei) =
+                            self.pr.nodes[ci].elems.iter().position(|e| e.id == segs[0])
+                        {
                             return Some((ci, Some(ei)));
                         }
                     }
@@ -153,7 +166,9 @@ impl State {
                     }
                     for (gi, gn) in self.pr.nodes.iter().enumerate() {
                         if !gn.global && gn.id != self.cur {
-                            if let Some(ei) = gn.elems.iter().position(|e| e.global && e.id == segs[0]) {
+                            if let Some(ei) =
+                                gn.elems.iter().position(|e| e.global && e.id == segs[0])
+                            {
                                 return Some((gi, Some(ei)));
                             }
                         }
@@ -163,7 +178,10 @@ impl State {
             }
             2 => {
                 let ni = self.by_path(&segs[0])?;
-                let ei = self.pr.nodes[ni].elems.iter().position(|e| e.id == segs[1])?;
+                let ei = self.pr.nodes[ni]
+                    .elems
+                    .iter()
+                    .position(|e| e.id == segs[1])?;
                 Some((ni, Some(ei)))
             }
             _ => None,
@@ -177,7 +195,10 @@ impl State {
         if self.pv.is_empty() {
             return 1.0;
         }
-        self.pv.get(&State::canon(n, Some(e))).copied().unwrap_or(1.0)
+        self.pv
+            .get(&State::canon(n, Some(e)))
+            .copied()
+            .unwrap_or(1.0)
     }
 }
 
@@ -190,7 +211,9 @@ pub struct Play {
 /// Файл картинки существует (как и в `Img::load`: с .png или в формате .rgba).
 fn img_file_exists(dir: &str, rel: &str) -> bool {
     let base = format!("{dir}/{rel}");
-    [base.clone(), format!("{base}.png"), format!("{base}.rgba")].iter().any(|p| std::path::Path::new(p).is_file())
+    [base.clone(), format!("{base}.png"), format!("{base}.rgba")]
+        .iter()
+        .any(|p| std::path::Path::new(p).is_file())
 }
 
 fn raise_owned(l: L, msg: String) -> c_int {
@@ -215,10 +238,13 @@ macro_rules! cb {
 }
 
 fn arg_str(l: L, i: c_int) -> Result<String, String> {
-    l.to_str(i).ok_or_else(|| format!("аргумент {i}: ожидалась строка"))
+    l.to_str(i)
+        .ok_or_else(|| format!("аргумент {i}: ожидалась строка"))
 }
 fn arg_num(l: L, i: c_int) -> Result<f32, String> {
-    l.to_num(i).map(|v| v as f32).ok_or_else(|| format!("аргумент {i}: ожидалось число"))
+    l.to_num(i)
+        .map(|v| v as f32)
+        .ok_or_else(|| format!("аргумент {i}: ожидалось число"))
 }
 
 fn do_norm(l: L, p: &Play) -> Result<c_int, String> {
@@ -255,11 +281,25 @@ fn key_str<'a>(l: L, i: c_int) -> Result<&'a str, String> {
     }
 }
 
-fn get_prop(l: L, st: &State, ni: usize, ei: Option<usize>, key: &str, path_idx: c_int) -> Result<c_int, String> {
-    let n = st.pr.nodes.get(ni).ok_or_else(|| "объект не найден".to_string())?;
+fn get_prop(
+    l: L,
+    st: &State,
+    ni: usize,
+    ei: Option<usize>,
+    key: &str,
+    path_idx: c_int,
+) -> Result<c_int, String> {
+    let n = st
+        .pr
+        .nodes
+        .get(ni)
+        .ok_or_else(|| "объект не найден".to_string())?;
     match ei {
         Some(ei) => {
-            let e = n.elems.get(ei).ok_or_else(|| "элемент не найден".to_string())?;
+            let e = n
+                .elems
+                .get(ei)
+                .ok_or_else(|| "элемент не найден".to_string())?;
             match key {
                 "x" => l.push_num(e.x as f64),
                 "y" => l.push_num(e.y as f64),
@@ -306,6 +346,9 @@ fn get_prop(l: L, st: &State, ni: usize, ei: Option<usize>, key: &str, path_idx:
                 "max_value" => l.push_num(e.max_value as f64),
                 "value_var" => l.push_str(&e.value_var),
                 "max_var" => l.push_str(&e.max_var),
+                "fill_mode" => l.push_int(e.fill_mode as i64),
+                "fill_texture" | "bar_texture" => l.push_str(&e.fill_texture),
+                "bg_texture" => l.push_str(&e.bg_texture),
                 "style" | "joy_style" => l.push_int(e.joy_style as i64),
                 "target" | "joy_target" => l.push_str(&e.joy_target),
                 "speed" | "joy_speed" => l.push_num(e.joy_speed as f64),
@@ -389,13 +432,24 @@ fn get_prop(l: L, st: &State, ni: usize, ei: Option<usize>, key: &str, path_idx:
     Ok(1)
 }
 
-fn set_prop(l: L, st: &mut State, ni: usize, ei: Option<usize>, key: &str) -> Result<c_int, String> {
+fn set_prop(
+    l: L,
+    st: &mut State,
+    ni: usize,
+    ei: Option<usize>,
+    key: &str,
+) -> Result<c_int, String> {
     // смена текстуры: путь нормализуется, наличие файла проверяется, картинка читается заранее
     let mut tex_path: Option<String> = None;
     let mut tex_fs_path: Option<String> = None;
     if ei.is_some() && (key == "texture" || key == "image") {
-        let is_img = st.pr.nodes.get(ni).and_then(|n| n.elems.get(ei?)).map_or(false, |e| e.ty == ElemType::Image);
-        if is_img {
+        let is_tex_el = st
+            .pr
+            .nodes
+            .get(ni)
+            .and_then(|n| n.elems.get(ei?))
+            .map_or(false, |e| matches!(e.ty, ElemType::Image | ElemType::Bar));
+        if is_tex_el {
             let raw = arg_str(l, 3)?;
             let rel = st.pr.img_rel(&raw);
             tex_fs_path = Some(format!("{}/{rel}", st.pr.dir));
@@ -409,10 +463,17 @@ fn set_prop(l: L, st: &mut State, ni: usize, ei: Option<usize>, key: &str) -> Re
             tex_path = Some(res::res_path(&rel));
         }
     }
-    let n = st.pr.nodes.get_mut(ni).ok_or_else(|| "объект не найден".to_string())?;
+    let n = st
+        .pr
+        .nodes
+        .get_mut(ni)
+        .ok_or_else(|| "объект не найден".to_string())?;
     match ei {
         Some(ei) => {
-            let e = n.elems.get_mut(ei).ok_or_else(|| "элемент не найден".to_string())?;
+            let e = n
+                .elems
+                .get_mut(ei)
+                .ok_or_else(|| "элемент не найден".to_string())?;
             match key {
                 "x" => e.x = arg_num(l, 3)?,
                 "y" => e.y = arg_num(l, 3)?,
@@ -421,15 +482,28 @@ fn set_prop(l: L, st: &mut State, ni: usize, ei: Option<usize>, key: &str) -> Re
                 "text" => e.text = l.display(3),
                 "texture" | "image" => match tex_path {
                     Some(p) => {
-                        e.text = p;
-                        if let Some(bytes) = tex_fs_path.as_deref().and_then(|fp| std::fs::read(fp).ok()) {
-                            if bytes.len() >= 24 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" {
-                                let iw = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]) as f32;
-                                let ih = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]) as f32;
-                                if iw > 0.0 && ih > 0.0 && e.w > 0.0 && e.h > 0.0 {
-                                    let nw = e.h * (iw / ih);
-                                    e.x += (e.w - nw) * 0.5;
-                                    e.w = nw;
+                        if e.ty == ElemType::Bar {
+                            e.fill_texture = p;
+                            e.fill_mode = 3;
+                        } else {
+                            e.text = p;
+                        }
+                        if e.ty == ElemType::Image {
+                            if let Some(bytes) =
+                                tex_fs_path.as_deref().and_then(|fp| std::fs::read(fp).ok())
+                            {
+                                if bytes.len() >= 24 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" {
+                                    let iw = u32::from_be_bytes([
+                                        bytes[16], bytes[17], bytes[18], bytes[19],
+                                    ]) as f32;
+                                    let ih = u32::from_be_bytes([
+                                        bytes[20], bytes[21], bytes[22], bytes[23],
+                                    ]) as f32;
+                                    if iw > 0.0 && ih > 0.0 && e.w > 0.0 && e.h > 0.0 {
+                                        let nw = e.h * (iw / ih);
+                                        e.x += (e.w - nw) * 0.5;
+                                        e.w = nw;
+                                    }
                                 }
                             }
                         }
@@ -456,7 +530,9 @@ fn set_prop(l: L, st: &mut State, ni: usize, ei: Option<usize>, key: &str) -> Re
                 "text_stroke" => e.text_stroke = arg_num(l, 3)?.max(0.0),
                 "text_curve" => e.text_curve = arg_num(l, 3)?,
                 "text_rules" => e.text_rules = arg_str(l, 3)?,
-                "text_stroke_color" => e.text_stroke_color = Color::parse(&arg_str(l, 3)?, e.text_stroke_color),
+                "text_stroke_color" => {
+                    e.text_stroke_color = Color::parse(&arg_str(l, 3)?, e.text_stroke_color)
+                }
                 "shadow" => e.shadow = arg_num(l, 3)?.max(0.0),
                 "shadow_x" => e.shadow_x = arg_num(l, 3)?,
                 "shadow_y" => e.shadow_y = arg_num(l, 3)?,
@@ -489,6 +565,15 @@ fn set_prop(l: L, st: &mut State, ni: usize, ei: Option<usize>, key: &str) -> Re
                 }
                 "value_var" => e.value_var = arg_str(l, 3)?,
                 "max_var" => e.max_var = arg_str(l, 3)?,
+                "fill_mode" => e.fill_mode = (arg_num(l, 3)? as i32).clamp(0, 3) as u8,
+                "fill_texture" | "bar_texture" => {
+                    let s = arg_str(l, 3)?;
+                    e.fill_texture = s.clone();
+                    if !s.is_empty() {
+                        e.fill_mode = 3;
+                    }
+                }
+                "bg_texture" => e.bg_texture = arg_str(l, 3)?,
                 "style" | "joy_style" => e.joy_style = (arg_num(l, 3)? as i32).clamp(0, 3) as u8,
                 "target" | "joy_target" => e.joy_target = arg_str(l, 3)?,
                 "speed" | "joy_speed" => e.joy_speed = arg_num(l, 3)?.max(0.0),
@@ -530,7 +615,11 @@ fn set_prop(l: L, st: &mut State, ni: usize, ei: Option<usize>, key: &str) -> Re
             "global" => n.global = l.to_bool(3),
             "orientation" => {
                 let v = arg_str(l, 3)?;
-                n.orient = if v == "project" || v.is_empty() { None } else { Some(Orientation::parse(&v)) };
+                n.orient = if v == "project" || v.is_empty() {
+                    None
+                } else {
+                    Some(Orientation::parse(&v))
+                };
             }
             _ => return Err(format!("нет свойства у ноды: {key}")),
         },
@@ -541,7 +630,14 @@ fn set_prop(l: L, st: &mut State, ni: usize, ei: Option<usize>, key: &str) -> Re
 fn decode_h(h: i64) -> (usize, Option<usize>) {
     let ni = (h >> 20) as usize;
     let ei_raw = (h & 0xFFFFF) as usize;
-    (ni, if ei_raw == 0xFFFFF { None } else { Some(ei_raw) })
+    (
+        ni,
+        if ei_raw == 0xFFFFF {
+            None
+        } else {
+            Some(ei_raw)
+        },
+    )
 }
 
 fn do_get_h(l: L, p: &Play) -> Result<c_int, String> {
@@ -562,7 +658,9 @@ fn do_get(l: L, p: &Play) -> Result<c_int, String> {
     let path = arg_str(l, 1)?;
     let key = key_str(l, 2)?;
     let st = p.st.borrow();
-    let (ni, ei) = st.resolve(&path).ok_or_else(|| format!("нет объекта: {path}"))?;
+    let (ni, ei) = st
+        .resolve(&path)
+        .ok_or_else(|| format!("нет объекта: {path}"))?;
     get_prop(l, &st, ni, ei, key, 1)
 }
 
@@ -570,15 +668,23 @@ fn do_set(l: L, p: &Play) -> Result<c_int, String> {
     let path = arg_str(l, 1)?;
     let key = key_str(l, 2)?;
     let mut st = p.st.borrow_mut();
-    let (ni, ei) = st.resolve(&path).ok_or_else(|| format!("нет объекта: {path}"))?;
+    let (ni, ei) = st
+        .resolve(&path)
+        .ok_or_else(|| format!("нет объекта: {path}"))?;
     set_prop(l, &mut st, ni, ei, key)
 }
 
 fn do_go(l: L, p: &Play) -> Result<c_int, String> {
     let path = arg_str(l, 1)?;
-    let fx = if l.is_nil(2) { "fade".to_string() } else { arg_str(l, 2)? };
+    let fx = if l.is_nil(2) {
+        "fade".to_string()
+    } else {
+        arg_str(l, 2)?
+    };
     let mut st = p.st.borrow_mut();
-    let ni = st.by_path(&path).ok_or_else(|| format!("нет ноды: {path} (есть: {})", st.node_names()))?;
+    let ni = st
+        .by_path(&path)
+        .ok_or_else(|| format!("нет ноды: {path} (есть: {})", st.node_names()))?;
     // Переход уже запланирован (двойной вызов за одно нажатие): не засоряем историю, побеждает последний вызов.
     if st.next.is_empty() {
         let cur = st.cur.clone();
@@ -592,7 +698,11 @@ fn do_go(l: L, p: &Play) -> Result<c_int, String> {
 }
 
 fn do_back(l: L, p: &Play) -> Result<c_int, String> {
-    let fx = if l.is_nil(1) { "fade".to_string() } else { arg_str(l, 1)? };
+    let fx = if l.is_nil(1) {
+        "fade".to_string()
+    } else {
+        arg_str(l, 1)?
+    };
     let mut st = p.st.borrow_mut();
     // уже идёт переход (двойное нажатие): второй «назад» не должен уводить ещё на шаг
     if !st.next.is_empty() {
@@ -630,7 +740,11 @@ fn abs_path(p: &Play, l: L, i: c_int) -> Result<String, String> {
         return Err(format!("недопустимый путь: {raw}"));
     }
     let dir = p.st.borrow().pr.dir.clone();
-    Ok(if rel.is_empty() { dir } else { format!("{dir}/{rel}") })
+    Ok(if rel.is_empty() {
+        dir
+    } else {
+        format!("{dir}/{rel}")
+    })
 }
 
 fn res_exists(l: L, p: &Play) -> Result<c_int, String> {
@@ -673,7 +787,6 @@ fn res_list(l: L, p: &Play) -> Result<c_int, String> {
     }
     Ok(1)
 }
-
 
 fn elem_overlaps(n: &Node, a: usize, b: usize) -> bool {
     let (ax, ay) = n.world_pos(a);
@@ -792,7 +905,11 @@ fn do_collides(l: L, p: &Play) -> Result<c_int, String> {
     }
     let st = p.st.borrow();
     let res = st.pr.nodes.get(ni1).map_or(false, |n| {
-        e1 < n.elems.len() && e2 < n.elems.len() && n.is_visible(e1, true) && n.is_visible(e2, true) && elem_overlaps(n, e1, e2)
+        e1 < n.elems.len()
+            && e2 < n.elems.len()
+            && n.is_visible(e1, true)
+            && n.is_visible(e2, true)
+            && elem_overlaps(n, e1, e2)
     });
     l.push_bool(res);
     Ok(1)
@@ -831,6 +948,10 @@ fn do_spawn_el(l: L, p: &Play) -> Result<c_int, String> {
     };
     let x = arg_num(l, 2)?;
     let y = arg_num(l, 3)?;
+    if p.st.borrow().spawn_depth > 0 {
+        l.push_nil();
+        return Ok(1);
+    }
     let (new_h, full, inline, script_path, name) = {
         let mut st = p.st.borrow_mut();
         let Some(n) = st.pr.nodes.get_mut(ni) else {
@@ -842,16 +963,46 @@ fn do_spawn_el(l: L, p: &Play) -> Result<c_int, String> {
             return Ok(1);
         };
         let new_idx = n.elems.len();
+        let tpl_id = tpl.id.clone();
+        let suffix = format!("_sp{new_idx}");
         let mut el = tpl;
-        el.id = format!("{}_sp{}", el.id, new_idx);
+        el.id = format!("{tpl_id}{suffix}");
         el.x = x;
         el.y = y;
         el.visible = true;
         let full = State::canon(n, Some(&el));
-        let inline = if !el.blocks.is_empty() { crate::scene::blocks::compile(&el.blocks) } else { String::new() };
+        let inline = if !el.blocks.is_empty() {
+            crate::scene::blocks::compile(&el.blocks)
+        } else {
+            String::new()
+        };
         let script = el.script.clone();
         let name = el.id.clone();
+        let mut queue = vec![tpl_id.clone()];
+        let mut id_map: HashMap<String, String> = HashMap::new();
+        id_map.insert(tpl_id, el.id.clone());
+        let mut children = Vec::new();
+        let mut qi = 0;
+        while qi < queue.len() {
+            let pid = queue[qi].clone();
+            qi += 1;
+            let mapped_pid = id_map.get(&pid).cloned().unwrap_or_default();
+            for existing in &n.elems {
+                if existing.parent == pid && !id_map.contains_key(&existing.id) {
+                    let mut ch = existing.clone();
+                    let new_cid = format!("{}{suffix}", ch.id);
+                    id_map.insert(ch.id.clone(), new_cid.clone());
+                    queue.push(ch.id);
+                    ch.id = new_cid;
+                    ch.parent = mapped_pid.clone();
+                    children.push(ch);
+                }
+            }
+        }
         n.elems.push(el);
+        for ch in children {
+            n.elems.push(ch);
+        }
         let h = ((ni as i64) << 20) | ((new_idx as i64) & 0xFFFFF);
         (h, full, inline, script, name)
     };
@@ -863,11 +1014,14 @@ fn do_spawn_el(l: L, p: &Play) -> Result<c_int, String> {
         String::new()
     };
     if !code.is_empty() {
+        p.st.borrow_mut().spawn_depth += 1;
         l.get_global("_run");
         l.push_str(&code);
         l.push_str(&format!("={name}"));
         l.push_str(&full);
         p.check(l.pcall_guarded(3, 0, SCRIPT_LIMIT));
+        let mut st = p.st.borrow_mut();
+        st.spawn_depth = st.spawn_depth.saturating_sub(1);
     }
     l.push_int(new_h);
     l.push_str(&full);
@@ -885,9 +1039,21 @@ fn do_create_el(l: L, p: &Play) -> Result<c_int, String> {
         ElemType::Joystick => (120.0, 120.0),
         _ => (120.0, 60.0),
     };
-    let w = if l.is_nil(4) { def_w } else { arg_num(l, 4)?.max(1.0) };
-    let h = if l.is_nil(5) { def_h } else { arg_num(l, 5)?.max(1.0) };
-    let extra = if l.is_nil(6) { None } else { Some(arg_str(l, 6)?) };
+    let w = if l.is_nil(4) {
+        def_w
+    } else {
+        arg_num(l, 4)?.max(1.0)
+    };
+    let h = if l.is_nil(5) {
+        def_h
+    } else {
+        arg_num(l, 5)?.max(1.0)
+    };
+    let extra = if l.is_nil(6) {
+        None
+    } else {
+        Some(arg_str(l, 6)?)
+    };
     let mut st = p.st.borrow_mut();
     let Some(ni) = st.by_path(&st.cur) else {
         l.push_nil();
@@ -895,7 +1061,15 @@ fn do_create_el(l: L, p: &Play) -> Result<c_int, String> {
     };
     let n = &mut st.pr.nodes[ni];
     let new_idx = n.elems.len();
-    let mut el = Element { ty, id: n.new_elem_id(ty.name()), x, y, w, h, ..Default::default() };
+    let mut el = Element {
+        ty,
+        id: n.new_elem_id(ty.name()),
+        x,
+        y,
+        w,
+        h,
+        ..Default::default()
+    };
     if ty == ElemType::Text && extra.is_none() {
         el.text = "Текст".into();
         el.color = Color::WHITE;
@@ -922,7 +1096,9 @@ fn do_create_el(l: L, p: &Play) -> Result<c_int, String> {
 }
 
 fn do_destroy(l: L, p: &Play) -> Result<c_int, String> {
-    let (ni, Some(ei)) = decode_h(l.to_int(1)) else { return Ok(0) };
+    let (ni, Some(ei)) = decode_h(l.to_int(1)) else {
+        return Ok(0);
+    };
     let mut st = p.st.borrow_mut();
     if let Some(n) = st.pr.nodes.get_mut(ni) {
         if let Some(e) = n.elems.get_mut(ei) {
@@ -959,10 +1135,22 @@ fn do_cam_get(l: L, p: &Play) -> Result<c_int, String> {
     let key = key_str(l, 1)?;
     let st = p.st.borrow();
     match key {
-        "x" => { l.push_num(st.cam_x as f64); Ok(1) }
-        "y" => { l.push_num(st.cam_y as f64); Ok(1) }
-        "zoom" => { l.push_num(st.cam_zoom as f64); Ok(1) }
-        "smooth" => { l.push_num(st.cam_smooth as f64); Ok(1) }
+        "x" => {
+            l.push_num(st.cam_x as f64);
+            Ok(1)
+        }
+        "y" => {
+            l.push_num(st.cam_y as f64);
+            Ok(1)
+        }
+        "zoom" => {
+            l.push_num(st.cam_zoom as f64);
+            Ok(1)
+        }
+        "smooth" => {
+            l.push_num(st.cam_smooth as f64);
+            Ok(1)
+        }
         "target" => {
             if let Some((ni, ei)) = st.cam_target {
                 if let Some(n) = st.pr.nodes.get(ni) {
@@ -976,7 +1164,10 @@ fn do_cam_get(l: L, p: &Play) -> Result<c_int, String> {
             l.push_nil();
             Ok(1)
         }
-        _ => { l.push_nil(); Ok(1) }
+        _ => {
+            l.push_nil();
+            Ok(1)
+        }
     }
 }
 
@@ -984,8 +1175,14 @@ fn do_cam_set(l: L, p: &Play) -> Result<c_int, String> {
     let key = key_str(l, 1)?;
     let mut st = p.st.borrow_mut();
     match key {
-        "x" => { st.cam_x = arg_num(l, 2)?; st.cam_auto = false; }
-        "y" => { st.cam_y = arg_num(l, 2)?; st.cam_auto = false; }
+        "x" => {
+            st.cam_x = arg_num(l, 2)?;
+            st.cam_auto = false;
+        }
+        "y" => {
+            st.cam_y = arg_num(l, 2)?;
+            st.cam_auto = false;
+        }
         "zoom" => st.cam_zoom = arg_num(l, 2)?.clamp(0.1, 10.0),
         "smooth" => st.cam_smooth = arg_num(l, 2)?.clamp(0.1, 60.0),
         "target" => {
@@ -1049,8 +1246,16 @@ fn do_sound(l: L, p: &Play) -> Result<c_int, String> {
 
 fn do_music(l: L, p: &Play) -> Result<c_int, String> {
     let cmd = arg_str(l, 1)?;
-    let raw = if l.is_nil(2) { String::new() } else { arg_str(l, 2)? };
-    let vol = if l.is_nil(3) { 1.0 } else { arg_num(l, 3)?.clamp(0.0, 1.0) };
+    let raw = if l.is_nil(2) {
+        String::new()
+    } else {
+        arg_str(l, 2)?
+    };
+    let vol = if l.is_nil(3) {
+        1.0
+    } else {
+        arg_num(l, 3)?.clamp(0.0, 1.0)
+    };
     let mut st = p.st.borrow_mut();
     let arg = if cmd == "play" {
         let rel = st.pr.sound_rel(&raw);
@@ -1066,7 +1271,9 @@ fn do_music(l: L, p: &Play) -> Result<c_int, String> {
 }
 
 fn next_rand(rng: &mut u32) -> f32 {
-    if *rng == 0 { *rng = 0x9e37_79b9; }
+    if *rng == 0 {
+        *rng = 0x9e37_79b9;
+    }
     let mut x = *rng;
     x ^= x << 13;
     x ^= x >> 17;
@@ -1087,8 +1294,16 @@ fn do_cam_shake(l: L, p: &Play) -> Result<c_int, String> {
 fn do_particles(l: L, p: &Play) -> Result<c_int, String> {
     let x = arg_num(l, 1)?;
     let y = arg_num(l, 2)?;
-    let col = if l.is_nil(3) { Color::rgb(0xffcc33) } else { Color::parse(&arg_str(l, 3)?, Color::rgb(0xffcc33)) };
-    let count = if l.is_nil(4) { 12 } else { l.to_int(4).clamp(1, 80) as usize };
+    let col = if l.is_nil(3) {
+        Color::rgb(0xffcc33)
+    } else {
+        Color::parse(&arg_str(l, 3)?, Color::rgb(0xffcc33))
+    };
+    let count = if l.is_nil(4) {
+        12
+    } else {
+        l.to_int(4).clamp(1, 80) as usize
+    };
     let mut st = p.st.borrow_mut();
     for _ in 0..count {
         if st.particles.len() >= 512 {
@@ -1098,7 +1313,20 @@ fn do_particles(l: L, p: &Play) -> Result<c_int, String> {
         let spd = 60.0 + next_rand(&mut st.rng) * 180.0;
         let life = 0.25 + next_rand(&mut st.rng) * 0.35;
         let size = 4.0 + next_rand(&mut st.rng) * 6.0;
-        st.particles.push(Particle { x, y, vx: ang.cos() * spd, vy: ang.sin() * spd, gravity: 0.0, drag: 4.0, size, end_size: 0.0, life, max_life: life, color: col, shape: 0 });
+        st.particles.push(Particle {
+            x,
+            y,
+            vx: ang.cos() * spd,
+            vy: ang.sin() * spd,
+            gravity: 0.0,
+            drag: 4.0,
+            size,
+            end_size: 0.0,
+            life,
+            max_life: life,
+            color: col,
+            shape: 0,
+        });
     }
     Ok(0)
 }
@@ -1110,15 +1338,29 @@ fn do_particles_ex(l: L, p: &Play) -> Result<c_int, String> {
     l.push_value(1);
     let x = l.field_num("x").unwrap_or(0.0) as f32;
     let y = l.field_num("y").unwrap_or(0.0) as f32;
-    let col = l.field_str("color").map(|s| Color::parse(&s, Color::rgb(0xffcc33))).unwrap_or(Color::rgb(0xffcc33));
+    let col = l
+        .field_str("color")
+        .map(|s| Color::parse(&s, Color::rgb(0xffcc33)))
+        .unwrap_or(Color::rgb(0xffcc33));
     let count = (l.field_num("count").unwrap_or(16.0) as i32).clamp(1, 120) as usize;
     let speed = l.field_num("speed").unwrap_or(140.0) as f32;
-    let smin = l.field_num("speed_min").map(|v| v as f32).unwrap_or(speed * 0.5);
-    let smax = l.field_num("speed_max").map(|v| v as f32).unwrap_or(speed * 1.3);
-    let angle = l.field_num("angle").map(|v| v as f32)
+    let smin = l
+        .field_num("speed_min")
+        .map(|v| v as f32)
+        .unwrap_or(speed * 0.5);
+    let smax = l
+        .field_num("speed_max")
+        .map(|v| v as f32)
+        .unwrap_or(speed * 1.3);
+    let angle = l
+        .field_num("angle")
+        .map(|v| v as f32)
         .or_else(|| l.field_num("angle_deg").map(|d| (d as f32).to_radians()))
         .unwrap_or(0.0);
-    let spread = l.field_num("spread").map(|v| v as f32).unwrap_or(std::f32::consts::TAU);
+    let spread = l
+        .field_num("spread")
+        .map(|v| v as f32)
+        .unwrap_or(std::f32::consts::TAU);
     let gravity = l.field_num("gravity").unwrap_or(0.0) as f32;
     let drag = l.field_num("drag").unwrap_or(3.0).max(0.0) as f32;
     let size = (l.field_num("size").unwrap_or(6.0) as f32).clamp(1.0, 64.0);
@@ -1192,7 +1434,11 @@ cb!(cb_images => do_images);
 /// Картинки всех нод проекта, файлы которых существуют.
 fn do_images(l: L, p: &Play) -> Result<c_int, String> {
     let st = p.st.borrow();
-    let mut rels: Vec<String> = st.pr.nodes.iter().flat_map(|n| n.elems.iter())
+    let mut rels: Vec<String> = st
+        .pr
+        .nodes
+        .iter()
+        .flat_map(|n| n.elems.iter())
         .filter(|e| e.ty == ElemType::Image)
         .map(|e| st.pr.img_rel(&e.text))
         .filter(|r| res::safe(r) && img_file_exists(&st.pr.dir, r))
@@ -1263,8 +1509,16 @@ fn do_open_url(l: L, _p: &Play) -> Result<c_int, String> {
 fn do_http_req(l: L, p: &Play) -> Result<c_int, String> {
     let method = arg_str(l, 1)?;
     let url = arg_str(l, 2)?;
-    let body = if l.is_nil(3) { String::new() } else { arg_str(l, 3)? };
-    let ctype = if l.is_nil(4) { "application/json; charset=utf-8".to_string() } else { arg_str(l, 4)? };
+    let body = if l.is_nil(3) {
+        String::new()
+    } else {
+        arg_str(l, 3)?
+    };
+    let ctype = if l.is_nil(4) {
+        "application/json; charset=utf-8".to_string()
+    } else {
+        arg_str(l, 4)?
+    };
     let id = {
         let mut st = p.st.borrow_mut();
         st.http_seq = st.http_seq.wrapping_add(1).max(1);
@@ -1282,13 +1536,20 @@ fn do_http_req(l: L, p: &Play) -> Result<c_int, String> {
 
 impl Default for Play {
     fn default() -> Self {
-        Play { st: RefCell::new(State { anim: 1.0, ..Default::default() }), lua: RefCell::new(None), interp: RefCell::new(Interp::default()) }
+        Play {
+            st: RefCell::new(State {
+                anim: 1.0,
+                ..Default::default()
+            }),
+            lua: RefCell::new(None),
+            interp: RefCell::new(Interp::default()),
+        }
     }
 }
 
 impl Play {
     pub fn new() -> Box<Play> {
-        Box::new(Play::default())
+        Box::default()
     }
     pub fn st(&self) -> Ref<'_, State> {
         self.st.borrow()
@@ -1310,7 +1571,9 @@ impl Play {
     }
     pub fn orientation(&self) -> Orientation {
         let st = self.st.borrow();
-        st.cur_node().and_then(|n| n.orient).unwrap_or(st.pr.orientation)
+        st.cur_node()
+            .and_then(|n| n.orient)
+            .unwrap_or(st.pr.orientation)
     }
 
     /// Текст элемента с подставленными `{переменными}`.
@@ -1323,47 +1586,65 @@ impl Play {
 
     pub fn start(&self, p: &Project, id: &str) {
         self.stop();
-        *self.st.borrow_mut() = State { pr: p.clone(), orig: p.nodes.clone(), next: id.to_string(), effect: "none".into(), anim: 1.0, cam_zoom: 1.0, cam_auto: true, cam_smooth: 8.0, ..Default::default() };
+        *self.st.borrow_mut() = State {
+            pr: p.clone(),
+            orig: p.nodes.clone(),
+            next: id.to_string(),
+            effect: "none".into(),
+            anim: 1.0,
+            cam_zoom: 1.0,
+            cam_auto: true,
+            cam_smooth: 8.0,
+            ..Default::default()
+        };
         self.interp.borrow_mut().forget();
         crate::script::plugins::prepare(&p.dir);
         let lua = Lua::new();
         let l = lua.l;
         let ud = self as *const Play as *mut c_void;
-        l.register_with("_get", cb_get, ud);
-        l.register_with("_set", cb_set, ud);
-        l.register_with("_get_h", cb_get_h, ud);
-        l.register_with("_set_h", cb_set_h, ud);
-        l.register_with("go", cb_go, ud);
-        l.register_with("back", cb_back, ud);
-        l.register_with("_orient", cb_orient, ud);
-        l.register_with("_norm", cb_norm, ud);
-        l.register_with("_pp", cb_pp, ud);
-        l.register_with("_log", cb_log, ud);
-        l.register_with("_move_slide", cb_move_slide, ud);
-        l.register_with("_collides", cb_collides, ud);
-        l.register_with("_collides_grp", cb_collides_grp, ud);
-        l.register_with("_create_el", cb_create_el, ud);
-        l.register_with("_spawn_el", cb_spawn_el, ud);
-        l.register_with("_destroy", cb_destroy, ud);
-        l.register_with("_group", cb_group, ud);
-        l.register_with("_cam_get", cb_cam_get, ud);
-        l.register_with("_cam_set", cb_cam_set, ud);
-        l.register_with("_sound", cb_sound, ud);
-        l.register_with("_sound_el", cb_sound_el, ud);
-        l.register_with("_music", cb_music, ud);
-        l.register_with("_cam_shake", cb_cam_shake, ud);
-        l.register_with("_particles", cb_particles, ud);
-        l.register_with("_particles_ex", cb_particles_ex, ud);
-        l.register_with("_preload", cb_preload, ud);
-        l.register_with("_images", cb_images, ud);
-        l.register_with("_http_req", cb_http_req, ud);
-        l.register_with("open_url", cb_open_url, ud);
-        l.new_table();
-        for (name, f) in [("exists", cb_res_exists as lua_CFunction), ("read", cb_res_read), ("write", cb_res_write), ("list", cb_res_list)] {
-            l.push_fn_with(f, ud);
-            l.set_field(-2, name);
+        // SAFETY: `ud` указывает на `self`, который живёт дольше Lua-состояния (оно хранится внутри `Play`).
+        unsafe {
+            l.register_with("_get", cb_get, ud);
+            l.register_with("_set", cb_set, ud);
+            l.register_with("_get_h", cb_get_h, ud);
+            l.register_with("_set_h", cb_set_h, ud);
+            l.register_with("go", cb_go, ud);
+            l.register_with("back", cb_back, ud);
+            l.register_with("_orient", cb_orient, ud);
+            l.register_with("_norm", cb_norm, ud);
+            l.register_with("_pp", cb_pp, ud);
+            l.register_with("_log", cb_log, ud);
+            l.register_with("_move_slide", cb_move_slide, ud);
+            l.register_with("_collides", cb_collides, ud);
+            l.register_with("_collides_grp", cb_collides_grp, ud);
+            l.register_with("_create_el", cb_create_el, ud);
+            l.register_with("_spawn_el", cb_spawn_el, ud);
+            l.register_with("_destroy", cb_destroy, ud);
+            l.register_with("_group", cb_group, ud);
+            l.register_with("_cam_get", cb_cam_get, ud);
+            l.register_with("_cam_set", cb_cam_set, ud);
+            l.register_with("_sound", cb_sound, ud);
+            l.register_with("_sound_el", cb_sound_el, ud);
+            l.register_with("_music", cb_music, ud);
+            l.register_with("_cam_shake", cb_cam_shake, ud);
+            l.register_with("_particles", cb_particles, ud);
+            l.register_with("_particles_ex", cb_particles_ex, ud);
+            l.register_with("_preload", cb_preload, ud);
+            l.register_with("_images", cb_images, ud);
+            l.register_with("_http_req", cb_http_req, ud);
+            l.register_with("open_url", cb_open_url, ud);
+            l.new_table();
+            for (name, f) in [
+                ("exists", cb_res_exists as lua_CFunction),
+                ("read", cb_res_read),
+                ("write", cb_res_write),
+                ("list", cb_res_list),
+            ] {
+                l.push_fn_with(f, ud);
+                l.set_field(-2, name);
+            }
+            l.set_global("res");
         }
-        l.set_global("res");
         let r = l.do_string(PRELUDE, "prelude");
         let plugins = l.do_string(include_str!("plugins.lua"), "plugins");
         apply_vars(l, &p.vars);
@@ -1383,7 +1664,9 @@ impl Play {
     fn file(&self, path: &str) -> String {
         let dir = self.st.borrow().pr.dir.clone();
         match std::fs::read(format!("{dir}/{}", res::rel(path))) {
-            Ok(raw) => String::from_utf8_lossy(&crate::core::crypt::decrypt_if_needed(&raw)).into_owned(),
+            Ok(raw) => {
+                String::from_utf8_lossy(&crate::core::crypt::decrypt_if_needed(&raw)).into_owned()
+            }
             Err(_) => String::new(),
         }
     }
@@ -1407,10 +1690,22 @@ impl Play {
                     mark_paths.push(State::canon(&n, None));
                     if !n.blocks.is_empty() {
                         let code = crate::scene::blocks::compile(&n.blocks);
-                        jobs.push(("_node", String::new(), code, format!("{}.blocks", n.name), String::new()));
+                        jobs.push((
+                            "_node",
+                            String::new(),
+                            code,
+                            format!("{}.blocks", n.name),
+                            String::new(),
+                        ));
                     }
                     if !n.script.is_empty() {
-                        jobs.push(("_node", n.script.clone(), String::new(), res::res_path(&res::rel(&n.script)), String::new()));
+                        jobs.push((
+                            "_node",
+                            n.script.clone(),
+                            String::new(),
+                            res::res_path(&res::rel(&n.script)),
+                            String::new(),
+                        ));
                     }
                     for (ei, e) in n.elems.iter().enumerate() {
                         let full = State::canon(&n, Some(e));
@@ -1420,10 +1715,22 @@ impl Play {
                         }
                         if !e.blocks.is_empty() {
                             let code = crate::scene::blocks::compile(&e.blocks);
-                            jobs.push(("_run", String::new(), code, format!("{}.blocks", e.id), full.clone()));
+                            jobs.push((
+                                "_run",
+                                String::new(),
+                                code,
+                                format!("{}.blocks", e.id),
+                                full.clone(),
+                            ));
                         }
                         if !e.script.is_empty() {
-                            jobs.push(("_run", e.script.clone(), String::new(), res::res_path(&res::rel(&e.script)), full));
+                            jobs.push((
+                                "_run",
+                                e.script.clone(),
+                                String::new(),
+                                res::res_path(&res::rel(&e.script)),
+                                full,
+                            ));
                         }
                     }
                 } else if st.pr.nodes[ni].elems.iter().any(|e| e.global) {
@@ -1442,10 +1749,22 @@ impl Play {
                         }
                         if !e.blocks.is_empty() {
                             let code = crate::scene::blocks::compile(&e.blocks);
-                            jobs.push(("_run", String::new(), code, format!("{}.blocks", e.id), full.clone()));
+                            jobs.push((
+                                "_run",
+                                String::new(),
+                                code,
+                                format!("{}.blocks", e.id),
+                                full.clone(),
+                            ));
                         }
                         if !e.script.is_empty() {
-                            jobs.push(("_run", e.script.clone(), String::new(), res::res_path(&res::rel(&e.script)), full));
+                            jobs.push((
+                                "_run",
+                                e.script.clone(),
+                                String::new(),
+                                res::res_path(&res::rel(&e.script)),
+                                full,
+                            ));
                         }
                     }
                 }
@@ -1457,7 +1776,11 @@ impl Play {
             self.check(l.pcall_guarded(1, 0, SCRIPT_LIMIT));
         }
         for (func, script, inline, name, full) in jobs {
-            let code = if inline.is_empty() { self.file(&script) } else { inline };
+            let code = if inline.is_empty() {
+                self.file(&script)
+            } else {
+                inline
+            };
             l.get_global(func);
             l.push_str(&code);
             l.push_str(&format!("={name}"));
@@ -1516,7 +1839,11 @@ impl Play {
                     // глобальные элементы, уже запущенные раньше, сохраняют своё живое состояние
                     let old_elems = std::mem::take(&mut st.pr.nodes[ni].elems);
                     for oe in old_elems {
-                        if oe.global && st.init_global_elems.contains(&State::canon(&st.pr.nodes[ni], Some(&oe))) {
+                        if oe.global
+                            && st
+                                .init_global_elems
+                                .contains(&State::canon(&st.pr.nodes[ni], Some(&oe)))
+                        {
                             if let Some(slot) = fresh_elems.iter_mut().find(|x| x.id == oe.id) {
                                 *slot = oe;
                             }
@@ -1526,10 +1853,22 @@ impl Play {
                     let n = st.pr.nodes[ni].clone();
                     if !n.blocks.is_empty() {
                         let code = crate::scene::blocks::compile(&n.blocks);
-                        jobs.push(("_node", String::new(), code, format!("{}.blocks", n.name), String::new()));
+                        jobs.push((
+                            "_node",
+                            String::new(),
+                            code,
+                            format!("{}.blocks", n.name),
+                            String::new(),
+                        ));
                     }
                     if !n.script.is_empty() {
-                        jobs.push(("_node", n.script.clone(), String::new(), res::res_path(&res::rel(&n.script)), String::new()));
+                        jobs.push((
+                            "_node",
+                            n.script.clone(),
+                            String::new(),
+                            res::res_path(&res::rel(&n.script)),
+                            String::new(),
+                        ));
                     }
                     for (ei, e) in n.elems.iter().enumerate() {
                         let full = State::canon(&n, Some(e));
@@ -1544,15 +1883,30 @@ impl Play {
                         }
                         if !e.blocks.is_empty() {
                             let code = crate::scene::blocks::compile(&e.blocks);
-                            jobs.push(("_run", String::new(), code, format!("{}.blocks", e.id), full.clone()));
+                            jobs.push((
+                                "_run",
+                                String::new(),
+                                code,
+                                format!("{}.blocks", e.id),
+                                full.clone(),
+                            ));
                         }
                         if !e.script.is_empty() {
-                            jobs.push(("_run", e.script.clone(), String::new(), res::res_path(&res::rel(&e.script)), full));
+                            jobs.push((
+                                "_run",
+                                e.script.clone(),
+                                String::new(),
+                                res::res_path(&res::rel(&e.script)),
+                                full,
+                            ));
                         }
                     }
                 }
             }
-            self.check(l.do_string("waiting = {}; _process, _progess = nil, nil; _reset_watch()", "reset"));
+            self.check(l.do_string(
+                "waiting = {}; _process, _progess = nil, nil; _reset_watch()",
+                "reset",
+            ));
             for p in mark_paths {
                 l.get_global("_mark_global");
                 l.push_str(&p);
@@ -1560,11 +1914,22 @@ impl Play {
             }
             let node_vars: Vec<Var> = {
                 let st = self.st.borrow();
-                st.cur_node().map(|n| n.collected_local_vars().into_iter().map(|(v, _)| v).collect()).unwrap_or_default()
+                st.cur_node()
+                    .map(|n| {
+                        n.collected_local_vars()
+                            .into_iter()
+                            .map(|(v, _)| v)
+                            .collect()
+                    })
+                    .unwrap_or_default()
             };
             apply_node_vars(l, &node_vars);
             for (func, script, inline, name, full) in jobs {
-                let code = if inline.is_empty() { self.file(&script) } else { inline };
+                let code = if inline.is_empty() {
+                    self.file(&script)
+                } else {
+                    inline
+                };
                 l.get_global(func);
                 l.push_str(&code);
                 l.push_str(&format!("={name}"));
@@ -1576,7 +1941,11 @@ impl Play {
                 self.check(l.pcall_guarded(n, 0, SCRIPT_LIMIT));
             }
             for inst in inst_jobs {
-                let script_code = if inst.script.is_empty() { String::new() } else { self.file(&inst.script) };
+                let script_code = if inst.script.is_empty() {
+                    String::new()
+                } else {
+                    self.file(&inst.script)
+                };
                 let mut exports = crate::scene::blocks::parse_block_exports(&inst.blocks);
                 if !script_code.is_empty() {
                     for ev in crate::lua::pp::parse_exports(&script_code) {
@@ -1587,30 +1956,51 @@ impl Play {
                         }
                     }
                 }
-                let push_ovr = |l: L, ovr: &[(String, String)], exports: &[crate::lua::pp::ExportVar]| {
-                    l.new_table();
-                    for (k, v) in ovr {
-                        let ty = exports.iter().find(|e| &e.name == k).map(|e| e.ty).unwrap_or(crate::lua::pp::ExportType::Auto);
-                        match ty {
-                            crate::lua::pp::ExportType::Bool => l.push_bool(v == "true" || v == "1" || v == "да"),
-                            crate::lua::pp::ExportType::Int => {
-                                if let Ok(n) = v.parse::<i64>() { l.push_int(n); } else { l.push_str(v); }
+                let push_ovr =
+                    |l: L, ovr: &[(String, String)], exports: &[crate::lua::pp::ExportVar]| {
+                        l.new_table();
+                        for (k, v) in ovr {
+                            let ty = exports
+                                .iter()
+                                .find(|e| &e.name == k)
+                                .map(|e| e.ty)
+                                .unwrap_or(crate::lua::pp::ExportType::Auto);
+                            match ty {
+                                crate::lua::pp::ExportType::Bool => {
+                                    l.push_bool(v == "true" || v == "1" || v == "да")
+                                }
+                                crate::lua::pp::ExportType::Int => {
+                                    if let Ok(n) = v.parse::<i64>() {
+                                        l.push_int(n);
+                                    } else {
+                                        l.push_str(v);
+                                    }
+                                }
+                                crate::lua::pp::ExportType::Float => {
+                                    if let Ok(f) = v.parse::<f64>() {
+                                        l.push_num(f);
+                                    } else {
+                                        l.push_str(v);
+                                    }
+                                }
+                                crate::lua::pp::ExportType::Str => l.push_str(v),
+                                crate::lua::pp::ExportType::Auto => {
+                                    if v == "true" {
+                                        l.push_bool(true);
+                                    } else if v == "false" {
+                                        l.push_bool(false);
+                                    } else if let Ok(n) = v.parse::<i64>() {
+                                        l.push_int(n);
+                                    } else if let Ok(f) = v.parse::<f64>() {
+                                        l.push_num(f);
+                                    } else {
+                                        l.push_str(v);
+                                    }
+                                }
                             }
-                            crate::lua::pp::ExportType::Float => {
-                                if let Ok(f) = v.parse::<f64>() { l.push_num(f); } else { l.push_str(v); }
-                            }
-                            crate::lua::pp::ExportType::Str => l.push_str(v),
-                            crate::lua::pp::ExportType::Auto => {
-                                if v == "true" { l.push_bool(true); }
-                                else if v == "false" { l.push_bool(false); }
-                                else if let Ok(n) = v.parse::<i64>() { l.push_int(n); }
-                                else if let Ok(f) = v.parse::<f64>() { l.push_num(f); }
-                                else { l.push_str(v); }
-                            }
+                            l.set_field(-2, k);
                         }
-                        l.set_field(-2, k);
-                    }
-                };
+                    };
                 if !inst.blocks.is_empty() {
                     let bcode = crate::scene::blocks::compile(&inst.blocks);
                     l.get_global("_run_inst");
@@ -1636,7 +2026,6 @@ impl Play {
         }
     }
 
-
     pub fn drain_preload(&self) -> Vec<String> {
         std::mem::take(&mut self.st.borrow_mut().preload)
     }
@@ -1657,7 +2046,13 @@ impl Play {
         let old_h = st.view_h;
         if old_w > 1.0 && old_h > 1.0 && ((old_w > old_h) != (vw > vh)) {
             if let Some(ni) = st.by_path(&st.cur) {
-                crate::scene::model::adapt_node_orientation(&mut st.pr.nodes[ni], old_w, old_h, vw, vh);
+                crate::scene::model::adapt_node_orientation(
+                    &mut st.pr.nodes[ni],
+                    old_w,
+                    old_h,
+                    vw,
+                    vh,
+                );
             }
         } else if old_w == 0.0 && vw > 1.0 && vh > 1.0 {
             if let Some(ni) = st.by_path(&st.cur) {
@@ -1665,10 +2060,19 @@ impl Play {
                 let o = n.orient.unwrap_or(st.pr.orientation);
                 if o == Orientation::Auto {
                     let overflow = n.elems.iter().enumerate().any(|(i, e)| {
-                        e.parent.is_empty() && n.is_visible(i, true) && ((vw < vh && e.x + e.w > vw + 2.0) || (vw > vh && e.y + e.h > vh + 2.0))
+                        e.parent.is_empty()
+                            && n.is_visible(i, true)
+                            && ((vw < vh && e.x + e.w > vw + 2.0)
+                                || (vw > vh && e.y + e.h > vh + 2.0))
                     });
                     if overflow {
-                        crate::scene::model::adapt_node_orientation(&mut st.pr.nodes[ni], vh, vw, vw, vh);
+                        crate::scene::model::adapt_node_orientation(
+                            &mut st.pr.nodes[ni],
+                            vh,
+                            vw,
+                            vw,
+                            vh,
+                        );
                     }
                 }
             }
@@ -1694,7 +2098,13 @@ impl Play {
                     if st.anim < 1.0 {
                         return;
                     }
-                    let (vw, vh, cam_x, cam_y, zoom) = (st.view_w, st.view_h, st.cam_x, st.cam_y, st.cam_zoom.max(0.05));
+                    let (vw, vh, cam_x, cam_y, zoom) = (
+                        st.view_w,
+                        st.view_h,
+                        st.cam_x,
+                        st.cam_y,
+                        st.cam_zoom.max(0.05),
+                    );
                     if let Some(ni) = st.by_path(&st.cur) {
                         let n = &st.pr.nodes[ni];
                         for (i, e) in n.elems.iter().enumerate().rev() {
@@ -1706,7 +2116,10 @@ impl Play {
                             let (px, py) = if joy_hud {
                                 (sx, sy)
                             } else {
-                                (cam_x + (sx - vw * 0.5) / zoom, cam_y + (sy - vh * 0.5) / zoom)
+                                (
+                                    cam_x + (sx - vw * 0.5) / zoom,
+                                    cam_y + (sy - vh * 0.5) / zoom,
+                                )
                             };
                             if px >= wx && px < wx + e.w && py >= wy && py < wy + e.h {
                                 let r = (e.w.min(e.h) * 0.5).max(1.0);
@@ -1727,11 +2140,22 @@ impl Play {
                         st.touch_down.insert(id, (sx, sy));
                         st.touch_last.insert(id, (sx, sy));
                         if st.anim >= 1.0 {
-                            let (wx, wy) = (cam_x + (sx - vw * 0.5) / zoom, cam_y + (sy - vh * 0.5) / zoom);
+                            let (wx, wy) = (
+                                cam_x + (sx - vw * 0.5) / zoom,
+                                cam_y + (sy - vh * 0.5) / zoom,
+                            );
                             let mut hits: Vec<String> = Vec::new();
-                            for gn in st.pr.nodes.iter().rev().filter(|n| n.global && n.id != st.cur) {
+                            for gn in st
+                                .pr
+                                .nodes
+                                .iter()
+                                .rev()
+                                .filter(|n| n.global && n.id != st.cur)
+                            {
                                 for (i, e) in gn.elems.iter().enumerate().rev() {
-                                    if !gn.is_visible(i, true) { continue; }
+                                    if !gn.is_visible(i, true) {
+                                        continue;
+                                    }
                                     let (ex, ey) = gn.world_pos(i);
                                     let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
                                     if px >= ex && px < ex + e.w && py >= ey && py < ey + e.h {
@@ -1739,9 +2163,17 @@ impl Play {
                                     }
                                 }
                             }
-                            for gn in st.pr.nodes.iter().rev().filter(|n| !n.global && n.id != st.cur) {
+                            for gn in st
+                                .pr
+                                .nodes
+                                .iter()
+                                .rev()
+                                .filter(|n| !n.global && n.id != st.cur)
+                            {
                                 for (i, e) in gn.elems.iter().enumerate().rev() {
-                                    if !e.global || !gn.is_visible(i, true) { continue; }
+                                    if !e.global || !gn.is_visible(i, true) {
+                                        continue;
+                                    }
                                     let (ex, ey) = gn.world_pos(i);
                                     let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
                                     if px >= ex && px < ex + e.w && py >= ey && py < ey + e.h {
@@ -1751,7 +2183,9 @@ impl Play {
                             }
                             if let Some(n) = st.cur_node() {
                                 for (i, e) in n.elems.iter().enumerate().rev() {
-                                    if !n.is_visible(i, true) { continue; }
+                                    if !n.is_visible(i, true) {
+                                        continue;
+                                    }
                                     let (ex, ey) = n.world_pos(i);
                                     let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
                                     if px >= ex && px < ex + e.w && py >= ey && py < ey + e.h {
@@ -1778,8 +2212,18 @@ impl Play {
                 let mut delta = (0.0f32, 0.0f32);
                 {
                     let mut st = self.st.borrow_mut();
-                    let (vw, vh, cam_x, cam_y, zoom) = (st.view_w, st.view_h, st.cam_x, st.cam_y, st.cam_zoom.max(0.05));
-                    let bound: Option<usize> = st.joy.iter().find(|(_, v)| v.0 == Some(id)).map(|(k, _)| *k);
+                    let (vw, vh, cam_x, cam_y, zoom) = (
+                        st.view_w,
+                        st.view_h,
+                        st.cam_x,
+                        st.cam_y,
+                        st.cam_zoom.max(0.05),
+                    );
+                    let bound: Option<usize> = st
+                        .joy
+                        .iter()
+                        .find(|(_, v)| v.0 == Some(id))
+                        .map(|(k, _)| *k);
                     if let Some(ji) = bound {
                         was_joy = true;
                         if let Some(ni) = st.by_path(&st.cur) {
@@ -1790,7 +2234,10 @@ impl Play {
                                 let (px, py) = if joy_hud {
                                     (sx, sy)
                                 } else {
-                                    (cam_x + (sx - vw * 0.5) / zoom, cam_y + (sy - vh * 0.5) / zoom)
+                                    (
+                                        cam_x + (sx - vw * 0.5) / zoom,
+                                        cam_y + (sy - vh * 0.5) / zoom,
+                                    )
                                 };
                                 let r = (e.w.min(e.h) * 0.5).max(1.0);
                                 let mut dx = (px - (wx + e.w * 0.5)) / r;
@@ -1820,13 +2267,20 @@ impl Play {
                 let mut was_joy = false;
                 let (down_pos, pressed_hits) = {
                     let mut st = self.st.borrow_mut();
-                    let bound: Option<usize> = st.joy.iter().find(|(_, v)| v.0 == Some(id)).map(|(k, _)| *k);
+                    let bound: Option<usize> = st
+                        .joy
+                        .iter()
+                        .find(|(_, v)| v.0 == Some(id))
+                        .map(|(k, _)| *k);
                     if let Some(ji) = bound {
                         st.joy.insert(ji, (None, 0.0, 0.0));
                         was_joy = true;
                     }
                     st.touch_last.remove(&id);
-                    (st.touch_down.remove(&id), st.touch_pressed.remove(&id).unwrap_or_default())
+                    (
+                        st.touch_down.remove(&id),
+                        st.touch_pressed.remove(&id).unwrap_or_default(),
+                    )
                 };
                 if !was_joy {
                     if id == 0 {
@@ -1846,7 +2300,10 @@ impl Play {
     fn to_world_primary(&self, sx: f32, sy: f32) -> (f32, f32) {
         let st = self.st.borrow();
         let z = st.cam_zoom.max(0.05);
-        (st.cam_x + (sx - st.view_w * 0.5) / z, st.cam_y + (sy - st.view_h * 0.5) / z)
+        (
+            st.cam_x + (sx - st.view_w * 0.5) / z,
+            st.cam_y + (sy - st.view_h * 0.5) / z,
+        )
     }
 
     fn press_view(&self, sx: f32, sy: f32, wx: f32, wy: f32) {
@@ -1856,7 +2313,13 @@ impl Play {
             return;
         }
         let mut hit = None;
-        'outer: for gn in st.pr.nodes.iter().rev().filter(|n| n.global && n.id != st.cur) {
+        'outer: for gn in st
+            .pr
+            .nodes
+            .iter()
+            .rev()
+            .filter(|n| n.global && n.id != st.cur)
+        {
             for (i, e) in gn.elems.iter().enumerate().rev() {
                 if !gn.is_visible(i, true) {
                     continue;
@@ -1870,7 +2333,13 @@ impl Play {
             }
         }
         if hit.is_none() {
-            'outer_ge: for gn in st.pr.nodes.iter().rev().filter(|n| !n.global && n.id != st.cur) {
+            'outer_ge: for gn in st
+                .pr
+                .nodes
+                .iter()
+                .rev()
+                .filter(|n| !n.global && n.id != st.cur)
+            {
                 for (i, e) in gn.elems.iter().enumerate().rev() {
                     if !e.global || !gn.is_visible(i, true) {
                         continue;
@@ -1916,20 +2385,35 @@ impl Play {
         }
         let inside = {
             let st = self.st.borrow();
-            st.resolve(&held).and_then(|(ni, ei)| ei.map(|ei| (ni, ei))).map_or(false, |(ni, ei)| {
-                let n = &st.pr.nodes[ni];
-                let e = &n.elems[ei];
-                let (ex, ey) = n.world_pos(ei);
-                let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
-                px >= ex && px < ex + e.w && py >= ey && py < ey + e.h
-            })
+            st.resolve(&held)
+                .and_then(|(ni, ei)| ei.map(|ei| (ni, ei)))
+                .map_or(false, |(ni, ei)| {
+                    let n = &st.pr.nodes[ni];
+                    let e = &n.elems[ei];
+                    let (ex, ey) = n.world_pos(ei);
+                    let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
+                    px >= ex && px < ex + e.w && py >= ey && py < ey + e.h
+                })
         };
         if !inside {
             self.st.borrow_mut().held.clear();
         }
     }
 
-    fn call_touch_global(&self, l: L, phase: &str, node_path: &str, wx: f32, wy: f32, dx: f32, dy: f32, id: i32, sx: f32, sy: f32) {
+    #[allow(clippy::too_many_arguments)]
+    fn call_touch_global(
+        &self,
+        l: L,
+        phase: &str,
+        node_path: &str,
+        wx: f32,
+        wy: f32,
+        dx: f32,
+        dy: f32,
+        id: i32,
+        sx: f32,
+        sy: f32,
+    ) {
         l.get_global("_touch_global");
         l.push_str(phase);
         l.push_str(node_path);
@@ -1956,7 +2440,10 @@ impl Play {
             if st.anim < 1.0 {
                 return;
             }
-            let np = st.cur_node().map(|n| State::canon(n, None)).unwrap_or_default();
+            let np = st
+                .cur_node()
+                .map(|n| State::canon(n, None))
+                .unwrap_or_default();
             let h = st.touch_pressed.get(&id).cloned().unwrap_or_default();
             (h, np)
         };
@@ -1994,11 +2481,16 @@ impl Play {
         if l.pcall_guarded(1, 1, SCRIPT_LIMIT).is_err() {
             return None;
         }
-        let res = if l.ty(-1) == LUA_TSTRING { l.to_str(-1) } else { None };
+        let res = if l.ty(-1) == LUA_TSTRING {
+            l.to_str(-1)
+        } else {
+            None
+        };
         l.pop(1);
         res
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn touch_move_view(&self, id: i32, sx: f32, sy: f32, wx: f32, wy: f32, dx: f32, dy: f32) {
         let Some(l) = self.l() else { return };
         let focus = self.touch_focus_path(l, id);
@@ -2007,11 +2499,21 @@ impl Play {
             if st.anim < 1.0 {
                 return;
             }
-            let Some(np) = st.cur_node().map(|n| State::canon(n, None)) else { return };
+            let Some(np) = st.cur_node().map(|n| State::canon(n, None)) else {
+                return;
+            };
             let mut inside_list: Vec<String> = Vec::new();
-            for gn in st.pr.nodes.iter().rev().filter(|n| n.global && n.id != st.cur) {
+            for gn in st
+                .pr
+                .nodes
+                .iter()
+                .rev()
+                .filter(|n| n.global && n.id != st.cur)
+            {
                 for (i, e) in gn.elems.iter().enumerate().rev() {
-                    if !gn.is_visible(i, true) { continue; }
+                    if !gn.is_visible(i, true) {
+                        continue;
+                    }
                     let (ex, ey) = gn.world_pos(i);
                     let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
                     if px >= ex && px < ex + e.w && py >= ey && py < ey + e.h {
@@ -2019,9 +2521,17 @@ impl Play {
                     }
                 }
             }
-            for gn in st.pr.nodes.iter().rev().filter(|n| !n.global && n.id != st.cur) {
+            for gn in st
+                .pr
+                .nodes
+                .iter()
+                .rev()
+                .filter(|n| !n.global && n.id != st.cur)
+            {
                 for (i, e) in gn.elems.iter().enumerate().rev() {
-                    if !e.global || !gn.is_visible(i, true) { continue; }
+                    if !e.global || !gn.is_visible(i, true) {
+                        continue;
+                    }
                     let (ex, ey) = gn.world_pos(i);
                     let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
                     if px >= ex && px < ex + e.w && py >= ey && py < ey + e.h {
@@ -2031,7 +2541,9 @@ impl Play {
             }
             if let Some(n) = st.cur_node() {
                 for (i, e) in n.elems.iter().enumerate().rev() {
-                    if !n.is_visible(i, true) { continue; }
+                    if !n.is_visible(i, true) {
+                        continue;
+                    }
                     let (ex, ey) = n.world_pos(i);
                     let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
                     if px >= ex && px < ex + e.w && py >= ey && py < ey + e.h {
@@ -2114,16 +2626,32 @@ impl Play {
             if st.anim < 1.0 {
                 return;
             }
-            let np = st.cur_node().map(|n| State::canon(n, None)).unwrap_or_default();
-            let mut h = if let Some(ref fp) = focus { vec![fp.clone()] } else { pressed_hits };
+            let np = st
+                .cur_node()
+                .map(|n| State::canon(n, None))
+                .unwrap_or_default();
+            let mut h = if let Some(ref fp) = focus {
+                vec![fp.clone()]
+            } else {
+                pressed_hits
+            };
             if h.is_empty() {
                 if let Some(n) = st.cur_node() {
-                    h = n.elems.iter().enumerate().rev().filter(|&(i, e)| {
-                        if !n.is_visible(i, true) { return false; }
-                        let (ex, ey) = n.world_pos(i);
-                        let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
-                        px >= ex && px < ex + e.w && py >= ey && py < ey + e.h
-                    }).map(|(_, e)| State::canon(n, Some(e))).collect();
+                    h = n
+                        .elems
+                        .iter()
+                        .enumerate()
+                        .rev()
+                        .filter(|&(i, e)| {
+                            if !n.is_visible(i, true) {
+                                return false;
+                            }
+                            let (ex, ey) = n.world_pos(i);
+                            let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
+                            px >= ex && px < ex + e.w && py >= ey && py < ey + e.h
+                        })
+                        .map(|(_, e)| State::canon(n, Some(e)))
+                        .collect();
                 }
             }
             (h, np)
@@ -2168,9 +2696,17 @@ impl Play {
                 return;
             }
             let mut list: Vec<String> = Vec::new();
-            for gn in st.pr.nodes.iter().rev().filter(|n| n.global && n.id != st.cur) {
+            for gn in st
+                .pr
+                .nodes
+                .iter()
+                .rev()
+                .filter(|n| n.global && n.id != st.cur)
+            {
                 for (i, e) in gn.elems.iter().enumerate().rev() {
-                    if !gn.is_visible(i, true) { continue; }
+                    if !gn.is_visible(i, true) {
+                        continue;
+                    }
                     let (ex, ey) = gn.world_pos(i);
                     let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
                     if px >= ex && px < ex + e.w && py >= ey && py < ey + e.h {
@@ -2178,9 +2714,17 @@ impl Play {
                     }
                 }
             }
-            for gn in st.pr.nodes.iter().rev().filter(|n| !n.global && n.id != st.cur) {
+            for gn in st
+                .pr
+                .nodes
+                .iter()
+                .rev()
+                .filter(|n| !n.global && n.id != st.cur)
+            {
                 for (i, e) in gn.elems.iter().enumerate().rev() {
-                    if !e.global || !gn.is_visible(i, true) { continue; }
+                    if !e.global || !gn.is_visible(i, true) {
+                        continue;
+                    }
                     let (ex, ey) = gn.world_pos(i);
                     let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
                     if px >= ex && px < ex + e.w && py >= ey && py < ey + e.h {
@@ -2190,7 +2734,9 @@ impl Play {
             }
             if let Some(n) = st.cur_node() {
                 for (i, e) in n.elems.iter().enumerate().rev() {
-                    if !n.is_visible(i, true) { continue; }
+                    if !n.is_visible(i, true) {
+                        continue;
+                    }
                     let (ex, ey) = n.world_pos(i);
                     let (px, py) = if e.fixed { (sx, sy) } else { (wx, wy) };
                     if px >= ex && px < ex + e.w && py >= ey && py < ey + e.h {
@@ -2257,12 +2803,14 @@ impl Play {
         }
         let inside = {
             let st = self.st.borrow();
-            st.resolve(&held).and_then(|(ni, ei)| ei.map(|ei| (ni, ei))).map_or(false, |(ni, ei)| {
-                let n = &st.pr.nodes[ni];
-                let e = &n.elems[ei];
-                let (wx, wy) = n.world_pos(ei);
-                x >= wx && x < wx + e.w && y >= wy && y < wy + e.h
-            })
+            st.resolve(&held)
+                .and_then(|(ni, ei)| ei.map(|ei| (ni, ei)))
+                .map_or(false, |(ni, ei)| {
+                    let n = &st.pr.nodes[ni];
+                    let e = &n.elems[ei];
+                    let (wx, wy) = n.world_pos(ei);
+                    x >= wx && x < wx + e.w && y >= wy && y < wy + e.h
+                })
         };
         if !inside {
             self.st.borrow_mut().held.clear();
@@ -2299,11 +2847,19 @@ impl Play {
                 return;
             }
             let Some(n) = st.cur_node() else { return };
-            n.elems.iter().enumerate().rev().filter(|&(i, e)| {
-                if !n.is_visible(i, true) { return false; }
-                let (wx, wy) = n.world_pos(i);
-                x >= wx && x < wx + e.w && y >= wy && y < wy + e.h
-            }).map(|(_, e)| State::canon(n, Some(e))).collect()
+            n.elems
+                .iter()
+                .enumerate()
+                .rev()
+                .filter(|&(i, e)| {
+                    if !n.is_visible(i, true) {
+                        return false;
+                    }
+                    let (wx, wy) = n.world_pos(i);
+                    x >= wx && x < wx + e.w && y >= wy && y < wy + e.h
+                })
+                .map(|(_, e)| State::canon(n, Some(e)))
+                .collect()
         };
         for full in hits {
             l.get_global("_tap");
@@ -2326,7 +2882,11 @@ impl Play {
         let Some(l) = self.l() else { return };
         {
             let mut st = self.st.borrow_mut();
-            let adt = if st.fresh { dt.min(1.0 / 60.0) } else { dt.min(1.0 / 30.0) };
+            let adt = if st.fresh {
+                dt.min(1.0 / 60.0)
+            } else {
+                dt.min(1.0 / 30.0)
+            };
             st.fresh = false;
             st.anim = (st.anim + adt / 0.35).min(1.0);
             if let Some((tni, tei)) = st.cam_target {
@@ -2375,23 +2935,31 @@ impl Play {
             // привязка джойстика к объекту: плавное перемещение со столкновениями
             if !st.joy.is_empty() {
                 if let Some(ni) = st.by_path(&st.cur) {
-                    let moves: Vec<(String, f32, f32)> = st.joy.iter().filter_map(|(&ji, &(_, jdx, jdy))| {
-                        if jdx.abs() < 0.001 && jdy.abs() < 0.001 {
-                            return None;
-                        }
-                        let e = st.pr.nodes[ni].elems.get(ji)?;
-                        let target = if !e.joy_target.is_empty() {
-                            &e.joy_target
-                        } else if !e.parent.is_empty() {
-                            &e.parent
-                        } else {
-                            return None;
-                        };
-                        if e.joy_speed <= 0.0 {
-                            return None;
-                        }
-                        Some((target.clone(), jdx * e.joy_speed * dt, jdy * e.joy_speed * dt))
-                    }).collect();
+                    let moves: Vec<(String, f32, f32)> = st
+                        .joy
+                        .iter()
+                        .filter_map(|(&ji, &(_, jdx, jdy))| {
+                            if jdx.abs() < 0.001 && jdy.abs() < 0.001 {
+                                return None;
+                            }
+                            let e = st.pr.nodes[ni].elems.get(ji)?;
+                            let target = if !e.joy_target.is_empty() {
+                                &e.joy_target
+                            } else if !e.parent.is_empty() {
+                                &e.parent
+                            } else {
+                                return None;
+                            };
+                            if e.joy_speed <= 0.0 {
+                                return None;
+                            }
+                            Some((
+                                target.clone(),
+                                jdx * e.joy_speed * dt,
+                                jdy * e.joy_speed * dt,
+                            ))
+                        })
+                        .collect();
                     for (t_id, mx, my) in moves {
                         if let Some(ti) = st.pr.nodes[ni].find_idx(&t_id) {
                             move_elem_slide(&mut st.pr.nodes[ni], ti, mx, my);
@@ -2405,11 +2973,16 @@ impl Play {
                 let target_press = if held.is_empty() {
                     None
                 } else {
-                    st.resolve(&held).and_then(|(ni, ei)| ei.map(|ei| st.pr.nodes[ni].elems[ei].press))
+                    st.resolve(&held)
+                        .and_then(|(ni, ei)| ei.map(|ei| st.pr.nodes[ni].elems[ei].press))
                 };
                 let keys: Vec<String> = st.pv.keys().cloned().collect();
                 for k in keys {
-                    let target = if k == held { target_press.unwrap_or(1.0) } else { 1.0 };
+                    let target = if k == held {
+                        target_press.unwrap_or(1.0)
+                    } else {
+                        1.0
+                    };
                     let v = st.pv.get_mut(&k).unwrap();
                     *v += (target - *v) * (dt * 24.0).min(1.0);
                     if k != held && (*v - 1.0).abs() < 0.004 {
@@ -2458,27 +3031,47 @@ impl Play {
     fn sync_bars(&self, l: L) {
         let bindings: Vec<(usize, String, String)> = {
             let st = self.st.borrow();
-            let Some(ni) = st.by_path(&st.cur) else { return };
-            st.pr.nodes[ni].elems.iter().enumerate()
-                .filter(|(_, e)| e.ty == ElemType::Bar && (!e.value_var.is_empty() || !e.max_var.is_empty()))
+            let Some(ni) = st.by_path(&st.cur) else {
+                return;
+            };
+            st.pr.nodes[ni]
+                .elems
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| {
+                    e.ty == ElemType::Bar && (!e.value_var.is_empty() || !e.max_var.is_empty())
+                })
                 .map(|(i, e)| (i, e.value_var.clone(), e.max_var.clone()))
                 .collect()
         };
         if bindings.is_empty() {
             return;
         }
-        let mut updates: Vec<(usize, Option<f32>, Option<f32>)> = Vec::with_capacity(bindings.len());
+        let mut updates: Vec<(usize, Option<f32>, Option<f32>)> =
+            Vec::with_capacity(bindings.len());
         for (i, vv, mv) in bindings {
-            let nv = if vv.is_empty() { None } else { self.eval_num_var(l, &vv) };
-            let nm = if mv.is_empty() { None } else { self.eval_num_var(l, &mv) };
+            let nv = if vv.is_empty() {
+                None
+            } else {
+                self.eval_num_var(l, &vv)
+            };
+            let nm = if mv.is_empty() {
+                None
+            } else {
+                self.eval_num_var(l, &mv)
+            };
             updates.push((i, nv, nm));
         }
         let mut st = self.st.borrow_mut();
         if let Some(ni) = st.by_path(&st.cur) {
             for (i, nv, nm) in updates {
                 if let Some(e) = st.pr.nodes[ni].elems.get_mut(i) {
-                    if let Some(v) = nv { e.value = v; }
-                    if let Some(m) = nm { e.max_value = m.max(0.001); }
+                    if let Some(v) = nv {
+                        e.value = v;
+                    }
+                    if let Some(m) = nm {
+                        e.max_value = m.max(0.001);
+                    }
                 }
             }
         }
@@ -2495,7 +3088,10 @@ impl Play {
             l.pop(1);
             return v;
         }
-        self.interp.borrow_mut().eval(l, t).and_then(|s| s.trim().parse::<f32>().ok())
+        self.interp
+            .borrow_mut()
+            .eval(l, t)
+            .and_then(|s| s.trim().parse::<f32>().ok())
     }
 
     /// Выполнить кусок кода в окружении запущенного проекта (для тестов и отладки).

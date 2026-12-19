@@ -24,14 +24,20 @@ const MAX_LINES: usize = 500;
 
 fn now() -> f32 {
     let mut s = START.lock().unwrap();
-    s.get_or_insert_with(std::time::Instant::now).elapsed().as_secs_f32()
+    s.get_or_insert_with(std::time::Instant::now)
+        .elapsed()
+        .as_secs_f32()
 }
 
 fn write_native(prio: i32, msg: &str) {
     #[cfg(target_os = "android")]
     {
         extern "C" {
-            fn __android_log_write(prio: i32, tag: *const std::os::raw::c_char, text: *const std::os::raw::c_char) -> i32;
+            fn __android_log_write(
+                prio: i32,
+                tag: *const std::os::raw::c_char,
+                text: *const std::os::raw::c_char,
+            ) -> i32;
         }
         let t = std::ffi::CString::new(msg.replace('\0', "")).unwrap();
         unsafe { __android_log_write(prio, b"PocketNodes\0".as_ptr() as *const _, t.as_ptr()) };
@@ -56,17 +62,31 @@ fn bump(level: Level, msg: &str) {
 fn push(level: Level, msg: &str) {
     if level != Level::Info {
         if let Ok(l) = LINES.lock() {
-            if l.last().map_or(false, |e| e.level == level && e.text == msg) {
+            if l.last()
+                .map_or(false, |e| e.level == level && e.text == msg)
+            {
                 drop(l);
                 bump(level, msg);
                 return;
             }
         }
     }
-    write_native(match level { Level::Info => 4, Level::Warn => 5, Level::Error => 6 }, msg);
+    write_native(
+        match level {
+            Level::Info => 4,
+            Level::Warn => 5,
+            Level::Error => 6,
+        },
+        msg,
+    );
     let t = now();
     if let Ok(mut l) = LINES.lock() {
-        l.push(Entry { level, text: msg.to_string(), t, count: 1 });
+        l.push(Entry {
+            level,
+            text: msg.to_string(),
+            t,
+            count: 1,
+        });
         let n = l.len();
         if n > MAX_LINES {
             l.drain(0..n - MAX_LINES);
@@ -93,7 +113,15 @@ pub fn count() -> usize {
     LINES.lock().map(|l| l.len()).unwrap_or(0)
 }
 pub fn error_count() -> usize {
-    LINES.lock().map(|l| l.iter().filter(|e| e.level == Level::Error).map(|e| e.count as usize).sum()).unwrap_or(0)
+    LINES
+        .lock()
+        .map(|l| {
+            l.iter()
+                .filter(|e| e.level == Level::Error)
+                .map(|e| e.count as usize)
+                .sum()
+        })
+        .unwrap_or(0)
 }
 pub fn clear() {
     if let Ok(mut l) = LINES.lock() {

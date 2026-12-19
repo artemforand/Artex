@@ -2,6 +2,9 @@ taps, releases, moves, begans, endeds, moveds, cancelleds, touch_listeners, touc
 _global_paths = {}
 orientation = { set = _orient }
 screen = { w = 720, h = 1280 }
+math.round = math.round or function(x) if x >= 0 then return math.floor(x + 0.5) else return math.ceil(x - 0.5) end end
+math.clamp = math.clamp or function(v, lo, hi) if v < lo then return lo elseif v > hi then return hi else return v end end
+math.lerp = math.lerp or function(a, b, t) return a + (b - a) * t end
 _fps, _dt, _time = 0, 0, 0
 
 local rawload = load

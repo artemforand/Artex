@@ -51,23 +51,63 @@ impl App {
         let mut y = body.y + 8.0 * u - self.scroll_docs;
         for (title, code) in cards {
             let h = height(code);
-            self.cv.fill_rect(x + 8.0 * u, y, cw - 16.0 * u, h, THEME.panel, 12.0 * u);
+            self.cv
+                .fill_rect(x + 8.0 * u, y, cw - 16.0 * u, h, THEME.panel, 12.0 * u);
             let inner = cw - 40.0 * u;
-            self.ui.label(&mut self.cv, Rect::new(x + 20.0 * u, y + 6.0 * u, inner, 22.0 * u), title, 14.0 * u, THEME.acc, 0);
+            self.ui.label(
+                &mut self.cv,
+                Rect::new(x + 20.0 * u, y + 6.0 * u, inner, 22.0 * u),
+                title,
+                14.0 * u,
+                THEME.acc,
+                0,
+            );
             for (i, l) in code.lines().enumerate() {
-                let color = if l.trim_start().starts_with("--") { THEME.dim } else { Color::rgb(0xe6e0e9) };
-                self.ui.label(&mut self.cv, Rect::new(x + 20.0 * u, y + 34.0 * u + i as f32 * line, inner, line), l, 12.0 * u, color, 0);
+                let color = if l.trim_start().starts_with("--") {
+                    THEME.dim
+                } else {
+                    Color::rgb(0xe6e0e9)
+                };
+                self.ui.label(
+                    &mut self.cv,
+                    Rect::new(x + 20.0 * u, y + 34.0 * u + i as f32 * line, inner, line),
+                    l,
+                    12.0 * u,
+                    color,
+                    0,
+                );
             }
             y += h + 8.0 * u;
         }
         self.cv.reset_clip();
 
         self.cv.fill_rect(0.0, 0.0, g.w, body.y, THEME.panel, 0.0);
-        if self.ui.button(&mut self.cv, Rect::new(x + 6.0 * u, 8.0 * u, 80.0 * u, 36.0 * u), "Назад", 0, true, 13.0 * u) {
+        if self.ui.button(
+            &mut self.cv,
+            Rect::new(x + 6.0 * u, 8.0 * u, 80.0 * u, 36.0 * u),
+            "Назад",
+            0,
+            true,
+            13.0 * u,
+        ) {
             self.docs_open = false;
         }
-        self.ui.label(&mut self.cv, Rect::new(x + 98.0 * u, 8.0 * u, cw - 208.0 * u, 36.0 * u), "Документация Lua", 16.0 * u, THEME.text, 0);
-        if self.ui.button(&mut self.cv, Rect::new(x + cw - 104.0 * u, 8.0 * u, 98.0 * u, 36.0 * u), "Блоки ?", 1, true, 13.0 * u) {
+        self.ui.label(
+            &mut self.cv,
+            Rect::new(x + 98.0 * u, 8.0 * u, cw - 208.0 * u, 36.0 * u),
+            "Документация Lua",
+            16.0 * u,
+            THEME.text,
+            0,
+        );
+        if self.ui.button(
+            &mut self.cv,
+            Rect::new(x + cw - 104.0 * u, 8.0 * u, 98.0 * u, 36.0 * u),
+            "Блоки ?",
+            1,
+            true,
+            13.0 * u,
+        ) {
             self.docs_open = false;
             self.blocks_open = true;
             self.bp_docs_open = true;
@@ -75,11 +115,23 @@ impl App {
         }
         let tw = cw / DOCS.len() as f32;
         for (i, (name, _)) in DOCS.iter().enumerate() {
-            let r = Rect::new(x + i as f32 * tw + 3.0 * u, 52.0 * u, tw - 6.0 * u, 32.0 * u);
+            let r = Rect::new(
+                x + i as f32 * tw + 3.0 * u,
+                52.0 * u,
+                tw - 6.0 * u,
+                32.0 * u,
+            );
             if i == self.docs_tab {
                 self.cv.fill_rect(r.x, r.y, r.w, r.h, ACC_FILL, r.h / 2.0);
             }
-            self.ui.label(&mut self.cv, r.inset(4.0 * u), name, 12.0 * u, THEME.text, 1);
+            self.ui.label(
+                &mut self.cv,
+                r.inset(4.0 * u),
+                name,
+                12.0 * u,
+                THEME.text,
+                1,
+            );
             if self.ui.clicked(r) {
                 self.docs_tab = i;
                 self.scroll_docs = 0.0;
@@ -87,4 +139,3 @@ impl App {
         }
     }
 }
-

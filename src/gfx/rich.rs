@@ -98,7 +98,9 @@ pub fn lang_of(c: char) -> Option<&'static str> {
 
 /// Нормализует любой код языка (ISO 639-1/2, регион вроде `uk-UA`, `pt_BR`, или название) к письменности.
 pub fn lang_matches(c: char, raw: &str) -> bool {
-    let Some(script) = lang_of(c) else { return false };
+    let Some(script) = lang_of(c) else {
+        return false;
+    };
     let code = raw.trim().to_ascii_lowercase();
     let base = code.split(['-', '_']).next().unwrap_or(code.as_str());
     if base == "any" || base == "all" || base == "*" || base == "любой" || base == "все" {
@@ -108,8 +110,11 @@ pub fn lang_matches(c: char, raw: &str) -> bool {
         return true;
     }
     let mapped = match base {
-        "uk" | "ua" | "be" | "by" | "bg" | "sr" | "mk" | "kk" | "ky" | "tg" | "mn" | "uz-cyrl" | "cyr" | "кириллица" => "ru",
-        "de" | "fr" | "es" | "it" | "pt" | "pl" | "cs" | "sk" | "ro" | "hu" | "nl" | "sv" | "no" | "da" | "fi" | "tr" | "vi" | "id" | "ms" | "tl" | "uz" | "az" | "lat" | "латиница" => "en",
+        "uk" | "ua" | "be" | "by" | "bg" | "sr" | "mk" | "kk" | "ky" | "tg" | "mn" | "uz-cyrl"
+        | "cyr" | "кириллица" => "ru",
+        "de" | "fr" | "es" | "it" | "pt" | "pl" | "cs" | "sk" | "ro" | "hu" | "nl" | "sv"
+        | "no" | "da" | "fi" | "tr" | "vi" | "id" | "ms" | "tl" | "uz" | "az" | "lat"
+        | "латиница" => "en",
         "fa" | "ur" | "ps" | "ku" | "ug" => "ar",
         "yi" => "he",
         "mr" | "ne" | "sa" => "hi",
@@ -231,7 +236,9 @@ pub fn parse_rules(s: &str) -> Vec<Rule> {
         .collect()
 }
 
-pub const CYCLE_LANGS: [&str; 12] = ["ru", "en", "uk", "de", "fr", "es", "tr", "el", "zh", "ja", "ko", "ar"];
+pub const CYCLE_LANGS: [&str; 12] = [
+    "ru", "en", "uk", "de", "fr", "es", "tr", "el", "zh", "ja", "ko", "ar",
+];
 
 /// Следующий вид правила по кругу: текст → число → символ → язык ru → en → … → текст.
 pub fn next_kind(k: &Kind) -> Kind {
@@ -335,7 +342,14 @@ pub fn style_runs(text: &str, rules: &[Rule]) -> Vec<Run> {
                         }
                     }
                 } else if let Some((kind, st)) = parse_head(&body) {
-                    let name = kind_name(body.split(|c: char| c == '=' || c == ':' || c.is_whitespace()).next().unwrap_or("").to_lowercase().as_str()).unwrap_or("");
+                    let name = kind_name(
+                        body.split(|c: char| c == '=' || c == ':' || c.is_whitespace())
+                            .next()
+                            .unwrap_or("")
+                            .to_lowercase()
+                            .as_str(),
+                    )
+                    .unwrap_or("");
                     stack.push(Frame { name, kind, st });
                     i += len;
                     continue;
@@ -356,7 +370,10 @@ pub fn style_runs(text: &str, rules: &[Rule]) -> Vec<Run> {
         }
         match runs.last_mut() {
             Some(last) if last.st == st => last.text.push(c),
-            _ => runs.push(Run { text: c.to_string(), st }),
+            _ => runs.push(Run {
+                text: c.to_string(),
+                st,
+            }),
         }
         i += 1;
     }
@@ -385,24 +402,31 @@ enum Piece {
 pub fn layout(runs: &[Run], max_w: f32, measure: &mut dyn FnMut(&str, &Style) -> f32) -> Vec<Line> {
     let mut pieces: Vec<Piece> = Vec::new();
     let mut word: Vec<Run> = Vec::new();
-    let flush = |word: &mut Vec<Run>, pieces: &mut Vec<Piece>, m: &mut dyn FnMut(&str, &Style) -> f32| {
-        if !word.is_empty() {
-            let w = word.iter().map(|r| m(&r.text, &r.st)).sum();
-            pieces.push(Piece::Word(std::mem::take(word), w));
-        }
-    };
+    let flush =
+        |word: &mut Vec<Run>, pieces: &mut Vec<Piece>, m: &mut dyn FnMut(&str, &Style) -> f32| {
+            if !word.is_empty() {
+                let w = word.iter().map(|r| m(&r.text, &r.st)).sum();
+                pieces.push(Piece::Word(std::mem::take(word), w));
+            }
+        };
     for r in runs {
         let mut buf = String::new();
         for c in r.text.chars() {
             if c == ' ' || c == '\t' || c == '\n' {
                 if !buf.is_empty() {
-                    word.push(Run { text: std::mem::take(&mut buf), st: r.st.clone() });
+                    word.push(Run {
+                        text: std::mem::take(&mut buf),
+                        st: r.st.clone(),
+                    });
                 }
                 flush(&mut word, &mut pieces, measure);
                 if c == '\n' {
                     pieces.push(Piece::Nl);
                 } else {
-                    let sp = Run { text: " ".into(), st: r.st.clone() };
+                    let sp = Run {
+                        text: " ".into(),
+                        st: r.st.clone(),
+                    };
                     let w = measure(" ", &sp.st);
                     pieces.push(Piece::Space(sp, w));
                 }
@@ -411,7 +435,10 @@ pub fn layout(runs: &[Run], max_w: f32, measure: &mut dyn FnMut(&str, &Style) ->
             }
         }
         if !buf.is_empty() {
-            word.push(Run { text: buf, st: r.st.clone() });
+            word.push(Run {
+                text: buf,
+                st: r.st.clone(),
+            });
         }
     }
     flush(&mut word, &mut pieces, measure);
@@ -421,18 +448,31 @@ pub fn layout(runs: &[Run], max_w: f32, measure: &mut dyn FnMut(&str, &Style) ->
     let mut cur_w = 0.0f32;
     let mut has_word = false;
     let mut trail_w = 0.0f32; // ширина хвостовых пробелов в cur_w
-    let push_line = |cur: &mut Vec<Run>, cur_w: &mut f32, trail: &mut f32, has: &mut bool, lines: &mut Vec<Line>| {
+    let push_line = |cur: &mut Vec<Run>,
+                     cur_w: &mut f32,
+                     trail: &mut f32,
+                     has: &mut bool,
+                     lines: &mut Vec<Line>| {
         while cur.last().map_or(false, |r| r.text == " ") {
             cur.pop();
         }
-        lines.push(Line { runs: std::mem::take(cur), w: (*cur_w - *trail).max(0.0) });
+        lines.push(Line {
+            runs: std::mem::take(cur),
+            w: (*cur_w - *trail).max(0.0),
+        });
         *cur_w = 0.0;
         *trail = 0.0;
         *has = false;
     };
     for p in pieces {
         match p {
-            Piece::Nl => push_line(&mut cur, &mut cur_w, &mut trail_w, &mut has_word, &mut lines),
+            Piece::Nl => push_line(
+                &mut cur,
+                &mut cur_w,
+                &mut trail_w,
+                &mut has_word,
+                &mut lines,
+            ),
             Piece::Space(r, w) => {
                 if has_word {
                     cur.push(r);
@@ -442,7 +482,13 @@ pub fn layout(runs: &[Run], max_w: f32, measure: &mut dyn FnMut(&str, &Style) ->
             }
             Piece::Word(rs, w) => {
                 if has_word && cur_w + w > max_w + 0.01 {
-                    push_line(&mut cur, &mut cur_w, &mut trail_w, &mut has_word, &mut lines);
+                    push_line(
+                        &mut cur,
+                        &mut cur_w,
+                        &mut trail_w,
+                        &mut has_word,
+                        &mut lines,
+                    );
                 }
                 cur.extend(rs);
                 cur_w += w;
@@ -452,7 +498,13 @@ pub fn layout(runs: &[Run], max_w: f32, measure: &mut dyn FnMut(&str, &Style) ->
         }
     }
     if has_word || lines.is_empty() {
-        push_line(&mut cur, &mut cur_w, &mut trail_w, &mut has_word, &mut lines);
+        push_line(
+            &mut cur,
+            &mut cur_w,
+            &mut trail_w,
+            &mut has_word,
+            &mut lines,
+        );
     }
     lines
 }
@@ -474,7 +526,13 @@ mod tests {
         // фильтр: цвет только цифрам
         let r = style_runs("<число=#ffcc00>ab 12 c3</число>", &[]);
         assert_eq!(plain(&r), "ab 12 c3");
-        assert!(r.iter().filter(|x| x.st.color.is_some()).map(|x| x.text.clone()).collect::<Vec<_>>() == vec!["12", "3"]);
+        assert!(
+            r.iter()
+                .filter(|x| x.st.color.is_some())
+                .map(|x| x.text.clone())
+                .collect::<Vec<_>>()
+                == vec!["12", "3"]
+        );
         // правила элемента + язык
         let rules = parse_rules("язык=ru цвет=#00ff00; число цвет=#ffcc00 размер=1.5");
         assert_eq!(rules.len(), 2);

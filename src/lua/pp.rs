@@ -42,7 +42,8 @@ impl<'a> Sig<'a> {
     }
     fn is(&self, i: usize, s: &str) -> bool {
         let t = &self.toks[i];
-        t.end - t.start == s.chars().count() && self.src[t.start..t.end].iter().copied().eq(s.chars())
+        t.end - t.start == s.chars().count()
+            && self.src[t.start..t.end].iter().copied().eq(s.chars())
     }
     fn kind(&self, i: usize) -> Kind {
         self.toks[i].kind
@@ -97,7 +98,10 @@ impl<'a> Sig<'a> {
                 }
                 Kind::Op if self.is(k, ")") && !first => {
                     let o = self.match_open(k, "(", ")")?;
-                    let callee = o >= 1 && (self.kind(o - 1) == Kind::Name || self.is(o - 1, "]") || self.is(o - 1, ")"));
+                    let callee = o >= 1
+                        && (self.kind(o - 1) == Kind::Name
+                            || self.is(o - 1, "]")
+                            || self.is(o - 1, ")"));
                     if callee {
                         k = o - 1;
                     } else {
@@ -116,8 +120,17 @@ impl<'a> Sig<'a> {
         let p = start - 1;
         match self.kind(p) {
             Kind::Name | Kind::Number | Kind::Str => true,
-            Kind::Keyword => matches!(self.t(p).as_str(), "then" | "do" | "else" | "repeat" | "end" | "true" | "false" | "nil"),
-            Kind::Op => self.is(p, ";") || self.is(p, ")") || self.is(p, "]") || self.is(p, "}") || self.is(p, "..."),
+            Kind::Keyword => matches!(
+                self.t(p).as_str(),
+                "then" | "do" | "else" | "repeat" | "end" | "true" | "false" | "nil"
+            ),
+            Kind::Op => {
+                self.is(p, ";")
+                    || self.is(p, ")")
+                    || self.is(p, "]")
+                    || self.is(p, "}")
+                    || self.is(p, "...")
+            }
             _ => false,
         }
     }
@@ -135,7 +148,10 @@ impl<'a> Sig<'a> {
                 match (k, tx.as_str()) {
                     (Kind::Op, "(") | (Kind::Op, "[") | (Kind::Op, "{") => nest += 1,
                     (Kind::Op, ")") | (Kind::Op, "]") | (Kind::Op, "}") => nest -= 1,
-                    (Kind::Keyword, "function") | (Kind::Keyword, "if") | (Kind::Keyword, "do") | (Kind::Keyword, "repeat") => nest += 1,
+                    (Kind::Keyword, "function")
+                    | (Kind::Keyword, "if")
+                    | (Kind::Keyword, "do")
+                    | (Kind::Keyword, "repeat") => nest += 1,
                     (Kind::Keyword, "end") | (Kind::Keyword, "until") => nest -= 1,
                     _ => {}
                 }
@@ -151,11 +167,16 @@ impl<'a> Sig<'a> {
                     (Kind::Name, _) | (Kind::Number, _) | (Kind::Str, _) => {
                         need = false;
                     }
-                    (Kind::Keyword, "true") | (Kind::Keyword, "false") | (Kind::Keyword, "nil") => need = false,
+                    (Kind::Keyword, "true") | (Kind::Keyword, "false") | (Kind::Keyword, "nil") => {
+                        need = false
+                    }
                     (Kind::Op, "...") => need = false,
                     (Kind::Op, "(") | (Kind::Op, "{") => nest = 1,
                     (Kind::Keyword, "function") => nest = 1,
-                    (Kind::Keyword, "not") | (Kind::Op, "-") | (Kind::Op, "#") | (Kind::Op, "~") => {}
+                    (Kind::Keyword, "not")
+                    | (Kind::Op, "-")
+                    | (Kind::Op, "#")
+                    | (Kind::Op, "~") => {}
                     _ => break,
                 }
             } else {
@@ -171,12 +192,36 @@ impl<'a> Sig<'a> {
             last = Some(i);
             i += 1;
         }
-        if nest > 0 { None } else { last }
+        if nest > 0 {
+            None
+        } else {
+            last
+        }
     }
 }
 
 fn is_binary(o: &str) -> bool {
-    matches!(o, "+" | "-" | "*" | "/" | "//" | "%" | "^" | ".." | "==" | "~=" | "<" | "<=" | ">" | ">=" | "&" | "|" | "~" | "<<" | ">>")
+    matches!(
+        o,
+        "+" | "-"
+            | "*"
+            | "/"
+            | "//"
+            | "%"
+            | "^"
+            | ".."
+            | "=="
+            | "~="
+            | "<"
+            | "<="
+            | ">"
+            | ">="
+            | "&"
+            | "|"
+            | "~"
+            | "<<"
+            | ">>"
+    )
 }
 
 /// Первый проход: `!=` -> `~=`, `**` -> `^` (токены вне строк и комментариев).
@@ -199,7 +244,11 @@ fn simple_pass(src: &[char]) -> Vec<char> {
 /// Один составной оператор за раз; возвращает None, когда больше нечего менять.
 fn rewrite_one(src: &[char]) -> Option<Vec<char>> {
     let all = lex(src);
-    let toks: Vec<Token> = all.iter().copied().filter(|t| !matches!(t.kind, Kind::Space | Kind::Comment)).collect();
+    let toks: Vec<Token> = all
+        .iter()
+        .copied()
+        .filter(|t| !matches!(t.kind, Kind::Space | Kind::Comment))
+        .collect();
     let sig = Sig { src, toks };
     for oi in 1..sig.toks.len() {
         if sig.kind(oi) != Kind::Op {
@@ -207,11 +256,15 @@ fn rewrite_one(src: &[char]) -> Option<Vec<char>> {
         }
         let op = sig.t(oi);
         let Some(bin) = binop(&op) else { continue };
-        let Some(start) = sig.target_start(oi - 1) else { continue };
+        let Some(start) = sig.target_start(oi - 1) else {
+            continue;
+        };
         if !sig.statement_start(start) {
             continue;
         }
-        let Some(end) = sig.expr_end(oi + 1) else { continue };
+        let Some(end) = sig.expr_end(oi + 1) else {
+            continue;
+        };
         if end <= oi {
             continue;
         }
@@ -227,7 +280,6 @@ fn rewrite_one(src: &[char]) -> Option<Vec<char>> {
     }
     None
 }
-
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ExportType {
@@ -292,7 +344,9 @@ fn is_valid_ident(s: &str) -> bool {
 
 fn unquote_str(s: &str) -> String {
     let t = s.trim();
-    if t.len() >= 2 && ((t.starts_with('"') && t.ends_with('"')) || (t.starts_with('\'') && t.ends_with('\''))) {
+    if t.len() >= 2
+        && ((t.starts_with('"') && t.ends_with('"')) || (t.starts_with('\'') && t.ends_with('\'')))
+    {
         t[1..t.len() - 1].to_string()
     } else {
         t.to_string()
@@ -366,7 +420,12 @@ fn parse_export_line(trim: &str) -> Option<ParsedExport<'_>> {
         return None;
     }
     let ty = infer_export_type(ty_hint, expr);
-    Some(ParsedExport { name, ty, expr, comment })
+    Some(ParsedExport {
+        name,
+        ty,
+        expr,
+        comment,
+    })
 }
 
 /// Извлекает все `@export`-переменные из Lua-скрипта (для инспектора и инстансов).
@@ -374,7 +433,9 @@ pub fn parse_exports(code: &str) -> Vec<ExportVar> {
     let mut out: Vec<ExportVar> = Vec::new();
     for line in code.lines() {
         let trim = line.trim();
-        let Some(p) = parse_export_line(trim) else { continue };
+        let Some(p) = parse_export_line(trim) else {
+            continue;
+        };
         let default = if p.expr.is_empty() {
             match p.ty {
                 ExportType::Float => "0.0".into(),
@@ -391,7 +452,11 @@ pub fn parse_exports(code: &str) -> Vec<ExportVar> {
             ex.ty = p.ty;
             ex.default = default;
         } else {
-            out.push(ExportVar { name: p.name.to_string(), ty: p.ty, default });
+            out.push(ExportVar {
+                name: p.name.to_string(),
+                ty: p.ty,
+                default,
+            });
         }
     }
     out
@@ -403,8 +468,16 @@ fn godot_pass(code: &str) -> String {
     }
     let mut out = String::with_capacity(code.len() + 64);
     for chunk in code.split_inclusive('\n') {
-        let (line, nl) = if let Some(l) = chunk.strip_suffix('\n') { (l, "\n") } else { (chunk, "") };
-        let (line, cr) = if let Some(l) = line.strip_suffix('\r') { (l, "\r") } else { (line, "") };
+        let (line, nl) = if let Some(l) = chunk.strip_suffix('\n') {
+            (l, "\n")
+        } else {
+            (chunk, "")
+        };
+        let (line, cr) = if let Some(l) = line.strip_suffix('\r') {
+            (l, "\r")
+        } else {
+            (line, "")
+        };
         let indent_len = line.len() - line.trim_start().len();
         let indent = &line[..indent_len];
         let trim = &line[indent_len..];
@@ -441,18 +514,34 @@ fn plugin_pass(code: &str) -> String {
     if !code.contains("res:/") {
         return code.to_string();
     }
-    let lines: Vec<String> = code.split('\n').map(|line| {
-        let Some((left, right)) = line.split_once('=') else { return line.to_string() };
-        let name = left.trim().strip_prefix("local ").unwrap_or(left.trim()).trim();
-        let path = right.split("--").next().unwrap_or("").trim().trim_end_matches(';');
-        let ident = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_');
-        let is_plugin = ["res:/plugins/", "res://plugins/"].iter().any(|p| path.starts_with(p));
-        if ident && is_plugin && !path.contains([' ', '"', '\'', '(', ')']) {
-            format!("{left}= plugin(\"{path}\")")
-        } else {
-            line.to_string()
-        }
-    }).collect();
+    let lines: Vec<String> = code
+        .split('\n')
+        .map(|line| {
+            let Some((left, right)) = line.split_once('=') else {
+                return line.to_string();
+            };
+            let name = left
+                .trim()
+                .strip_prefix("local ")
+                .unwrap_or(left.trim())
+                .trim();
+            let path = right
+                .split("--")
+                .next()
+                .unwrap_or("")
+                .trim()
+                .trim_end_matches(';');
+            let ident = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_');
+            let is_plugin = ["res:/plugins/", "res://plugins/"]
+                .iter()
+                .any(|p| path.starts_with(p));
+            if ident && is_plugin && !path.contains([' ', '"', '\'', '(', ')']) {
+                format!("{left}= plugin(\"{path}\")")
+            } else {
+                line.to_string()
+            }
+        })
+        .collect();
     lines.join("\n")
 }
 
@@ -493,18 +582,27 @@ mod tests {
     #[test]
     fn fields_and_calls() {
         assert_eq!(pp("a.b[i].c += 1"), "a.b[i].c = a.b[i].c + (1)");
-        assert_eq!(pp("ready(\"t\").x += 5"), "ready(\"t\").x = ready(\"t\").x + (5)");
+        assert_eq!(
+            pp("ready(\"t\").x += 5"),
+            "ready(\"t\").x = ready(\"t\").x + (5)"
+        );
         assert_eq!(pp("t[#t] -= 1"), "t[#t] = t[#t] - (1)");
     }
 
     #[test]
     fn expression_extent() {
-        assert_eq!(pp("x += a * 2 + f(1, 2)\ny = 3"), "x = x + (a * 2 + f(1, 2))\ny = 3");
+        assert_eq!(
+            pp("x += a * 2 + f(1, 2)\ny = 3"),
+            "x = x + (a * 2 + f(1, 2))\ny = 3"
+        );
         assert_eq!(pp("x += 1\nx += 2"), "x = x + (1)\nx = x + (2)");
         assert_eq!(pp("x += -y"), "x = x + (-y)");
         assert_eq!(pp("x -= y - 1 -- note"), "x = x - (y - 1) -- note");
         assert_eq!(pp("x += not y and 1 or 2"), "x = x + (not y and 1 or 2)");
-        assert_eq!(pp("x += (function() return 1 end)()"), "x = x + ((function() return 1 end)())");
+        assert_eq!(
+            pp("x += (function() return 1 end)()"),
+            "x = x + ((function() return 1 end)())"
+        );
         assert_eq!(pp("x += #t; y = 2"), "x = x + (#t); y = 2");
         assert_eq!(pp("if a then x += 1 end"), "if a then x = x + (1) end");
         assert_eq!(pp("x += t.a.b"), "x = x + (t.a.b)");
@@ -516,12 +614,19 @@ mod tests {
     fn lines_preserved() {
         let src = "a += 1\nb.c[\n 1 ] *= f(\n 2)\nlocal q = 3";
         let out = pp(src);
-        assert_eq!(out.matches('\n').count(), src.matches('\n').count(), "{out}");
+        assert_eq!(
+            out.matches('\n').count(),
+            src.matches('\n').count(),
+            "{out}"
+        );
     }
 
     #[test]
     fn untouched() {
-        assert_eq!(pp("local s = 'x += 1' -- y += 1"), "local s = 'x += 1' -- y += 1");
+        assert_eq!(
+            pp("local s = 'x += 1' -- y += 1"),
+            "local s = 'x += 1' -- y += 1"
+        );
         assert_eq!(pp("if a ~= b then end"), "if a ~= b then end");
         assert_eq!(pp("local t = {a = 1}"), "local t = {a = 1}");
         assert_eq!(pp("return x += 1"), "return x += 1");
@@ -530,7 +635,10 @@ mod tests {
 
     #[test]
     fn pythonisms() {
-        assert_eq!(pp("if a != b then x = a ** 2 end"), "if a ~= b then x = a ^ 2 end");
+        assert_eq!(
+            pp("if a != b then x = a ** 2 end"),
+            "if a ~= b then x = a ^ 2 end"
+        );
         assert_eq!(pp("local s = 'a != b ** c'"), "local s = 'a != b ** c'");
     }
 }

@@ -5,7 +5,11 @@ fn crc32(data: &[u8], mut crc: u32) -> u32 {
     for &b in data {
         crc ^= b as u32;
         for _ in 0..8 {
-            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB88320 } else { crc >> 1 };
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xEDB88320
+            } else {
+                crc >> 1
+            };
         }
     }
     !crc
@@ -69,7 +73,12 @@ struct Bits<'a> {
 
 impl<'a> Bits<'a> {
     fn new(d: &'a [u8]) -> Self {
-        Self { d, pos: 0, buf: 0, cnt: 0 }
+        Self {
+            d,
+            pos: 0,
+            buf: 0,
+            cnt: 0,
+        }
     }
     fn need(&mut self, n: u8) -> Option<()> {
         while self.cnt < n {
@@ -172,11 +181,24 @@ fn inflate_zlib(data: &[u8]) -> Option<Vec<u8>> {
     }
     let mut br = Bits::new(data.get(start..)?);
     let mut out = Vec::new();
-    const LBASE: [u16; 29] = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
-    const LEXT: [u8; 29] = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
-    const DBASE: [u16; 30] = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
-    const DEXT: [u8; 30] = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
-    const CLORD: [usize; 19] = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+    const LBASE: [u16; 29] = [
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
+        131, 163, 195, 227, 258,
+    ];
+    const LEXT: [u8; 29] = [
+        0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+    ];
+    const DBASE: [u16; 30] = [
+        1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
+        2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+    ];
+    const DEXT: [u8; 30] = [
+        0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12,
+        13, 13,
+    ];
+    const CLORD: [usize; 19] = [
+        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+    ];
 
     loop {
         let bfinal = br.read(1)?;
@@ -228,14 +250,18 @@ fn inflate_zlib(data: &[u8]) -> Option<Vec<u8>> {
                         _ => return None,
                     }
                 }
-                (Huff::build(&lens[..hlit])?, Huff::build(&lens[hlit..hlit + hdist])?)
+                (
+                    Huff::build(&lens[..hlit])?,
+                    Huff::build(&lens[hlit..hlit + hdist])?,
+                )
             };
             loop {
                 let sym = lit_h.decode(&mut br)? as usize;
+                if sym == 256 {
+                    break;
+                }
                 if sym < 256 {
                     out.push(sym as u8);
-                } else if sym == 256 {
-                    break;
                 } else {
                     let li = sym - 257;
                     let len = *LBASE.get(li)? as usize + br.read(*LEXT.get(li)?)? as usize;
@@ -266,34 +292,66 @@ fn paeth(a: u8, b: u8, c: u8) -> u8 {
     let pa = (p - a).abs();
     let pb = (p - b).abs();
     let pc = (p - c).abs();
-    if pa <= pb && pa <= pc { a as u8 } else if pb <= pc { b as u8 } else { c as u8 }
+    if pa <= pb && pa <= pc {
+        a as u8
+    } else if pb <= pc {
+        b as u8
+    } else {
+        c as u8
+    }
 }
 
 fn unfilter(raw: &[u8], w: usize, h: usize, bpp_bits: usize) -> Option<Vec<u8>> {
-    let stride = (w * bpp_bits + 7) / 8;
+    let stride = (w * bpp_bits).div_ceil(8);
     let bpp = (bpp_bits / 8).max(1);
     if raw.len() < h * (stride + 1) {
         return None;
     }
     let mut out = vec![0u8; h * stride];
+    // для первой строки «предыдущая» — нули, так не нужны проверки `y > 0` в цикле по байтам
+    let zero_row = vec![0u8; stride];
     for y in 0..h {
-        let f = raw[y * (stride + 1)];
-        let src = &raw[y * (stride + 1) + 1..y * (stride + 1) + 1 + stride];
+        let line = &raw[y * (stride + 1)..(y + 1) * (stride + 1)];
+        let (f, src) = (line[0], &line[1..]);
         let (prev_rows, cur_rows) = out.split_at_mut(y * stride);
         let cur = &mut cur_rows[..stride];
-        let prev = if y > 0 { &prev_rows[(y - 1) * stride..] } else { &[][..] };
-        for i in 0..stride {
-            let a = if i >= bpp { cur[i - bpp] } else { 0 };
-            let b = if y > 0 { prev[i] } else { 0 };
-            let c = if y > 0 && i >= bpp { prev[i - bpp] } else { 0 };
-            cur[i] = match f {
-                0 => src[i],
-                1 => src[i].wrapping_add(a),
-                2 => src[i].wrapping_add(b),
-                3 => src[i].wrapping_add(((a as u16 + b as u16) >> 1) as u8),
-                4 => src[i].wrapping_add(paeth(a, b, c)),
-                _ => return None,
-            };
+        let prev = if y > 0 {
+            &prev_rows[(y - 1) * stride..]
+        } else {
+            &zero_row[..]
+        };
+        let head = bpp.min(stride);
+        match f {
+            0 => cur.copy_from_slice(src),
+            1 => {
+                cur[..head].copy_from_slice(&src[..head]);
+                for i in head..stride {
+                    cur[i] = src[i].wrapping_add(cur[i - bpp]);
+                }
+            }
+            2 => {
+                for ((c, s), b) in cur.iter_mut().zip(src).zip(prev) {
+                    *c = s.wrapping_add(*b);
+                }
+            }
+            3 => {
+                for i in 0..head {
+                    cur[i] = src[i].wrapping_add(prev[i] >> 1);
+                }
+                for i in head..stride {
+                    let avg = ((cur[i - bpp] as u16 + prev[i] as u16) >> 1) as u8;
+                    cur[i] = src[i].wrapping_add(avg);
+                }
+            }
+            4 => {
+                for i in 0..head {
+                    cur[i] = src[i].wrapping_add(paeth(0, prev[i], 0));
+                }
+                for i in head..stride {
+                    cur[i] = src[i].wrapping_add(paeth(cur[i - bpp], prev[i], prev[i - bpp]));
+                }
+            }
+            _ => return None,
         }
     }
     Some(out)
@@ -325,19 +383,24 @@ pub fn decode(data: &[u8]) -> Option<(i32, i32, Vec<u32>, bool)> {
     let mut trns: Vec<u8> = Vec::new();
     let mut idat: Vec<u8> = Vec::new();
     while pos + 12 <= data.len() {
-        let len = u32::from_be_bytes([data[pos], data[pos+1], data[pos+2], data[pos+3]]) as usize;
-        let tag = &data[pos+4..pos+8];
-        let body = data.get(pos+8..pos+8+len)?;
+        let len =
+            u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
+        let tag = &data[pos + 4..pos + 8];
+        let body = data.get(pos + 8..pos + 8 + len)?;
         pos += 12 + len;
         match tag {
             b"IHDR" => {
-                if body.len() < 13 { return None; }
+                if body.len() < 13 {
+                    return None;
+                }
                 w = u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize;
                 h = u32::from_be_bytes([body[4], body[5], body[6], body[7]]) as usize;
                 depth = body[8];
                 ctype = body[9];
                 interlace = body[12];
-                if w == 0 || h == 0 || w > 4096 || h > 4096 { return None; }
+                if w == 0 || h == 0 || w > 4096 || h > 4096 {
+                    return None;
+                }
             }
             b"PLTE" => {
                 for c in body.chunks_exact(3) {
@@ -351,23 +414,62 @@ pub fn decode(data: &[u8]) -> Option<(i32, i32, Vec<u32>, bool)> {
         }
     }
     let raw = inflate_zlib(&idat)?;
-    let ch = match ctype { 0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4, _ => return None };
+    let ch = match ctype {
+        0 => 1,
+        2 => 3,
+        3 => 1,
+        4 => 2,
+        6 => 4,
+        _ => return None,
+    };
     let bpp_bits = ch * (depth as usize);
     let mut px = vec![0u32; w * h];
     let mut opaque = true;
 
     let mut emit_row = |y: usize, x0: usize, dx: usize, pw: usize, row: &[u8]| {
+        // быстрые пути для самых частых форматов: без выбора формата на каждый пиксель
+        if dx == 1 {
+            let dst = &mut px[y * w + x0..y * w + x0 + pw];
+            match (ctype, depth) {
+                (6, 8) => {
+                    for (d, p) in dst.iter_mut().zip(row.chunks_exact(4)) {
+                        opaque &= p[3] == 255;
+                        *d = premul(p[0], p[1], p[2], p[3]);
+                    }
+                    return;
+                }
+                (2, 8) => {
+                    for (d, p) in dst.iter_mut().zip(row.chunks_exact(3)) {
+                        *d = premul(p[0], p[1], p[2], 255);
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
         for i in 0..pw {
             let x = x0 + i * dx;
             let (r, g, b, a) = match (ctype, depth) {
-                (6, 8) => (row[i*4], row[i*4+1], row[i*4+2], row[i*4+3]),
-                (6, 16) => (row[i*8], row[i*8+2], row[i*8+4], row[i*8+6]),
-                (2, 8) => (row[i*3], row[i*3+1], row[i*3+2], 255),
-                (2, 16) => (row[i*6], row[i*6+2], row[i*6+4], 255),
-                (4, 8) => { let v = row[i*2]; (v, v, v, row[i*2+1]) }
-                (4, 16) => { let v = row[i*4]; (v, v, v, row[i*4+2]) }
-                (0, 8) => { let v = row[i]; (v, v, v, 255) }
-                (0, 16) => { let v = row[i*2]; (v, v, v, 255) }
+                (6, 8) => (row[i * 4], row[i * 4 + 1], row[i * 4 + 2], row[i * 4 + 3]),
+                (6, 16) => (row[i * 8], row[i * 8 + 2], row[i * 8 + 4], row[i * 8 + 6]),
+                (2, 8) => (row[i * 3], row[i * 3 + 1], row[i * 3 + 2], 255),
+                (2, 16) => (row[i * 6], row[i * 6 + 2], row[i * 6 + 4], 255),
+                (4, 8) => {
+                    let v = row[i * 2];
+                    (v, v, v, row[i * 2 + 1])
+                }
+                (4, 16) => {
+                    let v = row[i * 4];
+                    (v, v, v, row[i * 4 + 2])
+                }
+                (0, 8) => {
+                    let v = row[i];
+                    (v, v, v, 255)
+                }
+                (0, 16) => {
+                    let v = row[i * 2];
+                    (v, v, v, 255)
+                }
                 (3, 8) => {
                     let idx = row[i] as usize;
                     let rgb = plte.get(idx).copied().unwrap_or([0, 0, 0]);
@@ -405,8 +507,16 @@ pub fn decode(data: &[u8]) -> Option<(i32, i32, Vec<u32>, bool)> {
         const DY: [usize; 7] = [8, 8, 8, 4, 4, 2, 2];
         let mut off = 0usize;
         for pass in 0..7 {
-            let pw = if w > X0[pass] { (w - X0[pass] + DX[pass] - 1) / DX[pass] } else { 0 };
-            let ph = if h > Y0[pass] { (h - Y0[pass] + DY[pass] - 1) / DY[pass] } else { 0 };
+            let pw = if w > X0[pass] {
+                (w - X0[pass] + DX[pass] - 1) / DX[pass]
+            } else {
+                0
+            };
+            let ph = if h > Y0[pass] {
+                (h - Y0[pass] + DY[pass] - 1) / DY[pass]
+            } else {
+                0
+            };
             if pw == 0 || ph == 0 {
                 continue;
             }
@@ -415,7 +525,13 @@ pub fn decode(data: &[u8]) -> Option<(i32, i32, Vec<u32>, bool)> {
             let unf = unfilter(raw.get(off..off + bytes)?, pw, ph, bpp_bits)?;
             off += bytes;
             for py in 0..ph {
-                emit_row(Y0[pass] + py * DY[pass], X0[pass], DX[pass], pw, &unf[py * stride..(py + 1) * stride]);
+                emit_row(
+                    Y0[pass] + py * DY[pass],
+                    X0[pass],
+                    DX[pass],
+                    pw,
+                    &unf[py * stride..(py + 1) * stride],
+                );
             }
         }
     } else {

@@ -17,22 +17,63 @@ pub enum Ev {
 #[derive(Clone, Debug)]
 pub enum Request {
     /// Однострочный ввод. `live` — показывать значение `{переменных}` под полем.
-    Text { title: String, value: String, live: bool },
+    Text {
+        title: String,
+        value: String,
+        live: bool,
+    },
     /// Системная клавиатура для поля инспектора. `mode`: "num" | "text" | "close";
     /// `bottom` — низ поля в долях высоты кадра. Ответы: ('L', текст) и ('D', "").
-    Inline { mode: &'static str, value: String, bottom: f32 },
+    Inline {
+        mode: &'static str,
+        value: String,
+        bottom: f32,
+    },
     /// Полноэкранный редактор кода. `lang`: "lua" (с подсветкой и проверкой) или "txt".
-    Code { title: String, value: String, lang: String, vars: Vec<String> },
+    Code {
+        title: String,
+        value: String,
+        lang: String,
+        vars: Vec<String>,
+    },
     /// Выбор картинки из памяти телефона; `dir` — папка проекта.
-    Pick { dir: String, images_dir: String },
+    Pick {
+        dir: String,
+        images_dir: String,
+    },
     /// Воспроизвести звук (путь к файлу).
-    Sound { path: String },
+    Sound {
+        path: String,
+    },
     /// Управление фоновой музыкой: cmd = "play" | "stop" | "volume".
-    Music { cmd: String, arg: String, volume: f32 },
+    Music {
+        cmd: String,
+        arg: String,
+        volume: f32,
+    },
     /// Собрать standalone APK из текущего проекта.
-    ExportApk { dir: String, name: String, pkg: String, version: String, icon: String },
-    Http { id: u32, method: String, content_type: String, url: String, body: String },
-    OpenUrl { url: String },
+    ExportApk {
+        dir: String,
+        name: String,
+        pkg: String,
+        version: String,
+        icon: String,
+    },
+    Http {
+        id: u32,
+        method: String,
+        content_type: String,
+        url: String,
+        body: String,
+    },
+    OpenUrl {
+        url: String,
+    },
+    Python {
+        action: String,
+        arg: String,
+        dir: String,
+    },
 }
 
 pub trait Platform {

@@ -10,6 +10,7 @@ import android.util.Base64;
 import java.io.*;
 import java.math.BigInteger;
 import java.security.*;
+import java.security.spec.*;
 import java.security.cert.*;
 import java.util.*;
 import java.util.zip.*;
@@ -158,10 +159,8 @@ public class ApkBuilder {
         File outFile = resolveOutput(projDir, fileName);
         File tmpFile = new File(act.getCacheDir(), "build_tmp.apk");
 
-        KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
-        kpg.initialize(2048);
-        KeyPair kp = kpg.generateKeyPair();
-        byte[] certDer = buildSelfSignedCert(kp);
+        KeyPair kp = loadOrCreateSigningKeyPair(act, pkgName);
+        byte[] certDer = loadSigningCertificate(act, pkgName);
 
         Map<String, String> manifestDigests = new LinkedHashMap<String, String>();
         ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmpFile)));
@@ -234,6 +233,81 @@ public class ApkBuilder {
         copyFile(tmpFile, outFile);
         tmpFile.delete();
         return outFile;
+    }
+
+
+    static File signingDirectory(Activity act) throws IOException {
+        File dir = new File(act.getFilesDir(), "artex_signing");
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw new IOException("Не удалось создать хранилище ключа подписи");
+        }
+        return dir;
+    }
+
+    static String signingId(String pkgName) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] hash = md.digest(pkgName.getBytes("UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        for (byte b : hash) sb.append(String.format(Locale.US, "%02x", b & 0xFF));
+        return sb.toString();
+    }
+
+    static KeyPair loadOrCreateSigningKeyPair(Activity act, String pkgName) throws Exception {
+        File dir = signingDirectory(act);
+        String id = signingId(pkgName);
+        File keyFile = new File(dir, id + ".key");
+        File certFile = new File(dir, id + ".cer");
+
+        if (keyFile.isFile() && certFile.isFile()) {
+            try {
+                byte[] keyBytes = readAll(keyFile);
+                byte[] certBytes = readAll(certFile);
+                KeyFactory factory = KeyFactory.getInstance("RSA");
+                PrivateKey privateKey = factory.generatePrivate(new PKCS8EncodedKeySpec(keyBytes));
+                CertificateFactory cf = CertificateFactory.getInstance("X.509");
+                X509Certificate cert = (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(certBytes));
+                return new KeyPair(cert.getPublicKey(), privateKey);
+            } catch (Exception ignored) {
+                keyFile.delete();
+                certFile.delete();
+            }
+        }
+
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
+        kpg.initialize(2048);
+        KeyPair pair = kpg.generateKeyPair();
+        byte[] cert = buildSelfSignedCert(pair);
+
+        File keyTmp = new File(dir, id + ".key.tmp");
+        File certTmp = new File(dir, id + ".cer.tmp");
+        writeBytes(keyTmp, pair.getPrivate().getEncoded());
+        writeBytes(certTmp, cert);
+
+        if (keyFile.exists() && !keyFile.delete()) throw new IOException("Не удалось обновить ключ подписи");
+        if (certFile.exists() && !certFile.delete()) throw new IOException("Не удалось обновить сертификат подписи");
+        if (!keyTmp.renameTo(keyFile) || !certTmp.renameTo(certFile)) {
+            keyTmp.delete();
+            certTmp.delete();
+            throw new IOException("Не удалось сохранить ключ подписи");
+        }
+        return pair;
+    }
+
+    static byte[] loadSigningCertificate(Activity act, String pkgName) throws Exception {
+        File certFile = new File(signingDirectory(act), signingId(pkgName) + ".cer");
+        if (!certFile.isFile()) throw new IOException("Не найден сертификат подписи");
+        return readAll(certFile);
+    }
+
+    static void writeBytes(File file, byte[] data) throws IOException {
+        FileOutputStream out = new FileOutputStream(file);
+        try {
+            out.write(data);
+            out.flush();
+            out.getFD().sync();
+        } finally {
+            out.close();
+        }
     }
 
     static void writeEntry(ZipOutputStream zos, String name, byte[] data, boolean stored, Map<String, String> digests) throws Exception {

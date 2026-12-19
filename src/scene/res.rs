@@ -26,7 +26,11 @@ pub fn rel(p: &str) -> String {
 }
 
 pub fn split(rel: &str) -> Vec<String> {
-    if rel.is_empty() { Vec::new() } else { rel.split('/').map(|s| s.to_string()).collect() }
+    if rel.is_empty() {
+        Vec::new()
+    } else {
+        rel.split('/').map(|s| s.to_string()).collect()
+    }
 }
 
 /// Путь не должен выходить из папки проекта.
@@ -34,26 +38,50 @@ pub fn safe(rel: &str) -> bool {
     if rel.contains('\\') || rel.contains('\0') {
         return false;
     }
-    split(rel).iter().all(|s| !s.is_empty() && s != ".." && s != ".")
+    split(rel)
+        .iter()
+        .all(|s| !s.is_empty() && s != ".." && s != ".")
 }
 
 pub fn res_path(rel: &str) -> String {
-    if rel.is_empty() { "res/".into() } else { format!("res/{rel}") }
+    if rel.is_empty() {
+        "res/".into()
+    } else {
+        format!("res/{rel}")
+    }
+}
+
+/// Путь для показа человеку, как в Godot: res://images/a.png.
+pub fn disp(p: &str) -> String {
+    format!("res://{}", rel(p))
 }
 
 pub fn join(a: &str, b: &str) -> String {
-    if a.is_empty() { b.to_string() } else { format!("{a}/{b}") }
+    if a.is_empty() {
+        b.to_string()
+    } else {
+        format!("{a}/{b}")
+    }
 }
 
 /// Допустимое имя файла / папки / ноды.
 pub fn valid_name(n: &str) -> bool {
-    !n.is_empty() && n.chars().count() <= 64 && !n.starts_with('.') && !n.chars().any(|c| (c as u32) < 32 || "/\\:*?\"<>|".contains(c))
+    !n.is_empty()
+        && n.chars().count() <= 64
+        && !n.starts_with('.')
+        && !n
+            .chars()
+            .any(|c| (c as u32) < 32 || "/\\:*?\"<>|".contains(c))
 }
 
 /// Путь картинки относительно папки проекта. Голое имя = images/имя (старые проекты).
 pub fn img_rel(text: &str) -> String {
     let r = rel(text);
-    if r.contains('/') { r } else { format!("images/{r}") }
+    if r.contains('/') {
+        r
+    } else {
+        format!("images/{r}")
+    }
 }
 
 pub fn node_dir_rel(node_name: &str) -> String {

@@ -13,9 +13,10 @@ pub enum BlockCat {
     Pure,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BlockKind {
     LoadRes,
+    #[default]
     OnStart,
     OnProcess,
     OnTap,
@@ -97,12 +98,6 @@ pub enum BlockKind {
     DLuaExpr,
 }
 
-impl Default for BlockKind {
-    fn default() -> Self {
-        BlockKind::OnStart
-    }
-}
-
 /// Узел Blueprint-графа. Поля `target/a/b/c` — значения «пинов» узла (см. [`fields`]).
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Block {
@@ -157,7 +152,10 @@ impl Block {
         if let Some(i) = self.out.iter().position(|&v| v == target) {
             Some(i)
         } else {
-            self.extra_outs.iter().position(|&v| v == target).map(|i| i + 3)
+            self.extra_outs
+                .iter()
+                .position(|&v| v == target)
+                .map(|i| i + 3)
         }
     }
     pub fn add_seq_out(&mut self) {
@@ -431,11 +429,45 @@ impl BlockKind {
 
     pub fn cat(self) -> BlockCat {
         match self {
-            BlockKind::OnStart | BlockKind::OnProcess | BlockKind::OnTap | BlockKind::OnPress | BlockKind::OnRelease | BlockKind::OnTouchMove | BlockKind::OnVarChanged | BlockKind::OnPropChanged | BlockKind::OnSignal => BlockCat::Event,
-            BlockKind::Log | BlockKind::DoOnce | BlockKind::FlipFlop | BlockKind::While | BlockKind::RandomSwitch => BlockCat::Control,
-            BlockKind::DAbs | BlockKind::DMin | BlockKind::DMax | BlockKind::DClamp => BlockCat::Pure,
-            BlockKind::LoadRes | BlockKind::Wait | BlockKind::Repeat | BlockKind::Forever | BlockKind::If | BlockKind::IfFloor | BlockKind::Else | BlockKind::End | BlockKind::Branch | BlockKind::Sequence => BlockCat::Control,
-            BlockKind::DVar | BlockKind::DProp | BlockKind::DMath | BlockKind::DCompare | BlockKind::DLogic | BlockKind::DNot | BlockKind::DRand | BlockKind::DLit | BlockKind::DConcat | BlockKind::DHttpResp | BlockKind::DHttpStatus | BlockKind::DLuaExpr => BlockCat::Pure,
+            BlockKind::OnStart
+            | BlockKind::OnProcess
+            | BlockKind::OnTap
+            | BlockKind::OnPress
+            | BlockKind::OnRelease
+            | BlockKind::OnTouchMove
+            | BlockKind::OnVarChanged
+            | BlockKind::OnPropChanged
+            | BlockKind::OnSignal => BlockCat::Event,
+            BlockKind::Log
+            | BlockKind::DoOnce
+            | BlockKind::FlipFlop
+            | BlockKind::While
+            | BlockKind::RandomSwitch => BlockCat::Control,
+            BlockKind::DAbs | BlockKind::DMin | BlockKind::DMax | BlockKind::DClamp => {
+                BlockCat::Pure
+            }
+            BlockKind::LoadRes
+            | BlockKind::Wait
+            | BlockKind::Repeat
+            | BlockKind::Forever
+            | BlockKind::If
+            | BlockKind::IfFloor
+            | BlockKind::Else
+            | BlockKind::End
+            | BlockKind::Branch
+            | BlockKind::Sequence => BlockCat::Control,
+            BlockKind::DVar
+            | BlockKind::DProp
+            | BlockKind::DMath
+            | BlockKind::DCompare
+            | BlockKind::DLogic
+            | BlockKind::DNot
+            | BlockKind::DRand
+            | BlockKind::DLit
+            | BlockKind::DConcat
+            | BlockKind::DHttpResp
+            | BlockKind::DHttpStatus
+            | BlockKind::DLuaExpr => BlockCat::Pure,
             BlockKind::SetPos
             | BlockKind::MoveBy
             | BlockKind::SetSize
@@ -481,86 +513,522 @@ impl BlockKind {
 
     /// Событие с полями ввода (имя переменной, свойство, сигнал): рисуется высоким кирпичиком с «чипами».
     pub fn has_params(self) -> bool {
-        matches!(self, BlockKind::OnTouchMove | BlockKind::OnVarChanged | BlockKind::OnPropChanged | BlockKind::OnSignal)
+        matches!(
+            self,
+            BlockKind::OnTouchMove
+                | BlockKind::OnVarChanged
+                | BlockKind::OnPropChanged
+                | BlockKind::OnSignal
+        )
     }
 
     pub fn opens_scope(self) -> bool {
-        matches!(self, BlockKind::Repeat | BlockKind::Forever | BlockKind::If | BlockKind::IfFloor)
+        matches!(
+            self,
+            BlockKind::Repeat | BlockKind::Forever | BlockKind::If | BlockKind::IfFloor
+        )
     }
 
     pub fn default_block(self, default_target: &str) -> Block {
-        let t = if default_target.is_empty() { "self" } else { default_target }.to_string();
+        let t = if default_target.is_empty() {
+            "self"
+        } else {
+            default_target
+        }
+        .to_string();
         match self {
-            BlockKind::OnStart | BlockKind::OnProcess | BlockKind::OnTap | BlockKind::OnPress | BlockKind::OnRelease | BlockKind::OnTouchMove | BlockKind::Forever | BlockKind::Else | BlockKind::End => {
-                Block { kind: self, target: String::new(), a: String::new(), b: String::new(), c: String::new(), ..Default::default() }
-            }
-            BlockKind::OnVarChanged => Block { kind: self, target: String::new(), a: "score".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::OnPropChanged => Block { kind: self, target: t, a: "value".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::OnSignal => Block { kind: self, target: t, a: "pressed".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::SetTexture => Block { kind: self, target: t, a: "res/images/".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::SetProp => Block { kind: self, target: t, a: "alpha".into(), b: "1".into(), c: String::new(), ..Default::default() },
-            BlockKind::GetProp => Block { kind: self, target: t, a: "score".into(), b: "x".into(), c: String::new(), ..Default::default() },
-            BlockKind::Intercept => Block { kind: self, target: t, a: "value".into(), b: "n_val".into(), c: String::new(), ..Default::default() },
-            BlockKind::ExportVar => Block { kind: self, target: String::new(), a: "speed".into(), b: "float".into(), c: "200.0".into(), ..Default::default() },
-            BlockKind::Bind => Block { kind: self, target: t, a: "value".into(), b: "hp".into(), c: String::new(), ..Default::default() },
-            BlockKind::Emit => Block { kind: self, target: t, a: "my_signal".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::LoadRes => Block { kind: self, target: String::new(), a: "load".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::Wait => Block { kind: self, target: String::new(), a: "0.5".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::Repeat => Block { kind: self, target: String::new(), a: "10".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::If => Block { kind: self, a: "{score} == 10".into(), ..Default::default() },
-            BlockKind::IfFloor => Block { kind: self, target: t, a: String::new(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::SetPos => Block { kind: self, target: t, a: "100".into(), b: "100".into(), c: String::new(), ..Default::default() },
-            BlockKind::MoveBy => Block { kind: self, target: t, a: "5".into(), b: "0".into(), c: String::new(), ..Default::default() },
-            BlockKind::SetSize => Block { kind: self, target: t, a: "160".into(), b: "60".into(), c: String::new(), ..Default::default() },
-            BlockKind::SetText => Block { kind: self, target: t, a: "Привет!".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::SetFontSize => Block { kind: self, target: t, a: "20".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::SetColor => Block { kind: self, target: t, a: "#4c8df6".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::SetVisible => Block { kind: self, target: t, a: "true".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::SetRadius => Block { kind: self, target: t, a: "12".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::SetStroke => Block { kind: self, target: t, a: "2".into(), b: "#000000".into(), c: String::new(), ..Default::default() },
-            BlockKind::SetShadow => Block { kind: self, target: t, a: "8".into(), b: "#000000".into(), c: String::new(), ..Default::default() },
-            BlockKind::SetVar => Block { kind: self, target: String::new(), a: "score".into(), b: "0".into(), c: String::new(), ..Default::default() },
-            BlockKind::AddVar => Block { kind: self, target: String::new(), a: "score".into(), b: "1".into(), c: String::new(), ..Default::default() },
-            BlockKind::MoveSlide => Block { kind: self, target: t, a: "0".into(), b: "0".into(), c: String::new(), ..Default::default() },
-            BlockKind::SetCamera => Block { kind: self, target: t, a: "1".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::CreateElem => Block { kind: self, target: "rect".into(), a: "100".into(), b: "100".into(), c: "#4c8df6".into(), ..Default::default() },
-            BlockKind::CloneElem => Block { kind: self, target: t, a: "100".into(), b: "100".into(), c: String::new(), ..Default::default() },
-            BlockKind::Spawn => Block { kind: self, target: t, a: "100".into(), b: "100".into(), c: String::new(), ..Default::default() },
-            BlockKind::Destroy => Block { kind: self, target: t, a: String::new(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::SetFlip => Block { kind: self, target: t, a: "true".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::SetBar => Block { kind: self, target: t, a: "100".into(), b: "100".into(), c: String::new(), ..Default::default() },
-            BlockKind::PlaySound => Block { kind: self, target: String::new(), a: "hit.wav".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::PlayMusic => Block { kind: self, target: String::new(), a: "music.mp3".into(), b: "1.0".into(), c: String::new(), ..Default::default() },
-            BlockKind::StopMusic => Block { kind: self, target: String::new(), a: String::new(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::CameraShake => Block { kind: self, target: String::new(), a: "10".into(), b: "0.2".into(), c: String::new(), ..Default::default() },
-            BlockKind::Particles => Block { kind: self, target: String::new(), a: "180".into(), b: "180".into(), c: "#ffcc33".into(), ..Default::default() },
-            BlockKind::CustomParticles => Block { kind: self, target: "fountain".into(), a: "180".into(), b: "180".into(), c: "#ffcc33".into(), ..Default::default() },
-            BlockKind::GoNode => Block { kind: self, target: String::new(), a: "node1".into(), b: "fade".into(), c: String::new(), ..Default::default() },
-            BlockKind::RunLua => Block { kind: self, target: String::new(), a: "print('ok')".into(), b: String::new(), c: String::new(), ..Default::default() },
-            BlockKind::Log => Block { kind: self, a: "Привет".into(), ..Default::default() },
-            BlockKind::DoOnce | BlockKind::FlipFlop | BlockKind::RandomSwitch => Block { kind: self, ..Default::default() },
-            BlockKind::While => Block { kind: self, a: "{score} < 10".into(), ..Default::default() },
-            BlockKind::DAbs => Block { kind: self, a: "-5".into(), ..Default::default() },
-            BlockKind::DMin | BlockKind::DMax => Block { kind: self, a: "1".into(), b: "10".into(), ..Default::default() },
-            BlockKind::DClamp => Block { kind: self, a: "5".into(), b: "0".into(), c: "10".into(), ..Default::default() },
-            BlockKind::Branch => Block { kind: self, a: "{score} > 0".into(), ..Default::default() },
-            BlockKind::Sequence => Block { kind: self, ..Default::default() },
-            BlockKind::DVar => Block { kind: self, a: "score".into(), ..Default::default() },
-            BlockKind::DProp => Block { kind: self, target: t, a: "x".into(), ..Default::default() },
-            BlockKind::DMath => Block { kind: self, a: "1".into(), b: "1".into(), c: "+".into(), ..Default::default() },
-            BlockKind::DCompare => Block { kind: self, a: "score".into(), b: "10".into(), c: "==".into(), ..Default::default() },
-            BlockKind::DLogic => Block { kind: self, a: "true".into(), b: "true".into(), c: "and".into(), ..Default::default() },
-            BlockKind::DNot => Block { kind: self, a: "false".into(), ..Default::default() },
-            BlockKind::DRand => Block { kind: self, a: "1".into(), b: "10".into(), ..Default::default() },
-            BlockKind::DLit => Block { kind: self, a: "10".into(), ..Default::default() },
-            BlockKind::DConcat => Block { kind: self, a: "Счёт: ".into(), b: "score".into(), ..Default::default() },
-            BlockKind::HttpGet => Block { kind: self, a: "https://api.example.com/data".into(), b: "response".into(), ..Default::default() },
-            BlockKind::HttpPost => Block { kind: self, target: "https://api.example.com/post".into(), a: r#"{"score":10}"#.into(), b: "response".into(), ..Default::default() },
-            BlockKind::OpenUrl => Block { kind: self, a: "https://example.com".into(), ..Default::default() },
-            BlockKind::DHttpResp | BlockKind::DHttpStatus => Block { kind: self, ..Default::default() },
-            BlockKind::LuaCall => Block { kind: self, a: "my_func".into(), b: "".into(), c: "res".into(), ..Default::default() },
-            BlockKind::LuaSetGlobal => Block { kind: self, a: "my_var".into(), b: "100".into(), ..Default::default() },
-            BlockKind::DLuaExpr => Block { kind: self, a: "math.sin(_time)".into(), ..Default::default() },
+            BlockKind::OnStart
+            | BlockKind::OnProcess
+            | BlockKind::OnTap
+            | BlockKind::OnPress
+            | BlockKind::OnRelease
+            | BlockKind::OnTouchMove
+            | BlockKind::Forever
+            | BlockKind::Else
+            | BlockKind::End => Block {
+                kind: self,
+                target: String::new(),
+                a: String::new(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::OnVarChanged => Block {
+                kind: self,
+                target: String::new(),
+                a: "score".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::OnPropChanged => Block {
+                kind: self,
+                target: t,
+                a: "value".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::OnSignal => Block {
+                kind: self,
+                target: t,
+                a: "pressed".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetTexture => Block {
+                kind: self,
+                target: t,
+                a: "res/images/".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetProp => Block {
+                kind: self,
+                target: t,
+                a: "alpha".into(),
+                b: "1".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::GetProp => Block {
+                kind: self,
+                target: t,
+                a: "score".into(),
+                b: "x".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::Intercept => Block {
+                kind: self,
+                target: t,
+                a: "value".into(),
+                b: "n_val".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::ExportVar => Block {
+                kind: self,
+                target: String::new(),
+                a: "speed".into(),
+                b: "float".into(),
+                c: "200.0".into(),
+                ..Default::default()
+            },
+            BlockKind::Bind => Block {
+                kind: self,
+                target: t,
+                a: "value".into(),
+                b: "hp".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::Emit => Block {
+                kind: self,
+                target: t,
+                a: "my_signal".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::LoadRes => Block {
+                kind: self,
+                target: String::new(),
+                a: "load".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::Wait => Block {
+                kind: self,
+                target: String::new(),
+                a: "0.5".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::Repeat => Block {
+                kind: self,
+                target: String::new(),
+                a: "10".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::If => Block {
+                kind: self,
+                a: "{score} == 10".into(),
+                ..Default::default()
+            },
+            BlockKind::IfFloor => Block {
+                kind: self,
+                target: t,
+                a: String::new(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetPos => Block {
+                kind: self,
+                target: t,
+                a: "100".into(),
+                b: "100".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::MoveBy => Block {
+                kind: self,
+                target: t,
+                a: "5".into(),
+                b: "0".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetSize => Block {
+                kind: self,
+                target: t,
+                a: "160".into(),
+                b: "60".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetText => Block {
+                kind: self,
+                target: t,
+                a: "Привет!".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetFontSize => Block {
+                kind: self,
+                target: t,
+                a: "20".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetColor => Block {
+                kind: self,
+                target: t,
+                a: "#4c8df6".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetVisible => Block {
+                kind: self,
+                target: t,
+                a: "true".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetRadius => Block {
+                kind: self,
+                target: t,
+                a: "12".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetStroke => Block {
+                kind: self,
+                target: t,
+                a: "2".into(),
+                b: "#000000".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetShadow => Block {
+                kind: self,
+                target: t,
+                a: "8".into(),
+                b: "#000000".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetVar => Block {
+                kind: self,
+                target: String::new(),
+                a: "score".into(),
+                b: "0".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::AddVar => Block {
+                kind: self,
+                target: String::new(),
+                a: "score".into(),
+                b: "1".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::MoveSlide => Block {
+                kind: self,
+                target: t,
+                a: "0".into(),
+                b: "0".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetCamera => Block {
+                kind: self,
+                target: t,
+                a: "1".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::CreateElem => Block {
+                kind: self,
+                target: "rect".into(),
+                a: "100".into(),
+                b: "100".into(),
+                c: "#4c8df6".into(),
+                ..Default::default()
+            },
+            BlockKind::CloneElem => Block {
+                kind: self,
+                target: t,
+                a: "100".into(),
+                b: "100".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::Spawn => Block {
+                kind: self,
+                target: t,
+                a: "100".into(),
+                b: "100".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::Destroy => Block {
+                kind: self,
+                target: t,
+                a: String::new(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetFlip => Block {
+                kind: self,
+                target: t,
+                a: "true".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::SetBar => Block {
+                kind: self,
+                target: t,
+                a: "100".into(),
+                b: "100".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::PlaySound => Block {
+                kind: self,
+                target: String::new(),
+                a: "hit.wav".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::PlayMusic => Block {
+                kind: self,
+                target: String::new(),
+                a: "music.mp3".into(),
+                b: "1.0".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::StopMusic => Block {
+                kind: self,
+                target: String::new(),
+                a: String::new(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::CameraShake => Block {
+                kind: self,
+                target: String::new(),
+                a: "10".into(),
+                b: "0.2".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::Particles => Block {
+                kind: self,
+                target: String::new(),
+                a: "180".into(),
+                b: "180".into(),
+                c: "#ffcc33".into(),
+                ..Default::default()
+            },
+            BlockKind::CustomParticles => Block {
+                kind: self,
+                target: "fountain".into(),
+                a: "180".into(),
+                b: "180".into(),
+                c: "#ffcc33".into(),
+                ..Default::default()
+            },
+            BlockKind::GoNode => Block {
+                kind: self,
+                target: String::new(),
+                a: "node1".into(),
+                b: "fade".into(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::RunLua => Block {
+                kind: self,
+                target: String::new(),
+                a: "print('ok')".into(),
+                b: String::new(),
+                c: String::new(),
+                ..Default::default()
+            },
+            BlockKind::Log => Block {
+                kind: self,
+                a: "Привет".into(),
+                ..Default::default()
+            },
+            BlockKind::DoOnce | BlockKind::FlipFlop | BlockKind::RandomSwitch => Block {
+                kind: self,
+                ..Default::default()
+            },
+            BlockKind::While => Block {
+                kind: self,
+                a: "{score} < 10".into(),
+                ..Default::default()
+            },
+            BlockKind::DAbs => Block {
+                kind: self,
+                a: "-5".into(),
+                ..Default::default()
+            },
+            BlockKind::DMin | BlockKind::DMax => Block {
+                kind: self,
+                a: "1".into(),
+                b: "10".into(),
+                ..Default::default()
+            },
+            BlockKind::DClamp => Block {
+                kind: self,
+                a: "5".into(),
+                b: "0".into(),
+                c: "10".into(),
+                ..Default::default()
+            },
+            BlockKind::Branch => Block {
+                kind: self,
+                a: "{score} > 0".into(),
+                ..Default::default()
+            },
+            BlockKind::Sequence => Block {
+                kind: self,
+                ..Default::default()
+            },
+            BlockKind::DVar => Block {
+                kind: self,
+                a: "score".into(),
+                ..Default::default()
+            },
+            BlockKind::DProp => Block {
+                kind: self,
+                target: t,
+                a: "x".into(),
+                ..Default::default()
+            },
+            BlockKind::DMath => Block {
+                kind: self,
+                a: "1".into(),
+                b: "1".into(),
+                c: "+".into(),
+                ..Default::default()
+            },
+            BlockKind::DCompare => Block {
+                kind: self,
+                a: "score".into(),
+                b: "10".into(),
+                c: "==".into(),
+                ..Default::default()
+            },
+            BlockKind::DLogic => Block {
+                kind: self,
+                a: "true".into(),
+                b: "true".into(),
+                c: "and".into(),
+                ..Default::default()
+            },
+            BlockKind::DNot => Block {
+                kind: self,
+                a: "false".into(),
+                ..Default::default()
+            },
+            BlockKind::DRand => Block {
+                kind: self,
+                a: "1".into(),
+                b: "10".into(),
+                ..Default::default()
+            },
+            BlockKind::DLit => Block {
+                kind: self,
+                a: "10".into(),
+                ..Default::default()
+            },
+            BlockKind::DConcat => Block {
+                kind: self,
+                a: "Счёт: ".into(),
+                b: "score".into(),
+                ..Default::default()
+            },
+            BlockKind::HttpGet => Block {
+                kind: self,
+                a: "https://api.example.com/data".into(),
+                b: "response".into(),
+                ..Default::default()
+            },
+            BlockKind::HttpPost => Block {
+                kind: self,
+                target: "https://api.example.com/post".into(),
+                a: r#"{"score":10}"#.into(),
+                b: "response".into(),
+                ..Default::default()
+            },
+            BlockKind::OpenUrl => Block {
+                kind: self,
+                a: "https://example.com".into(),
+                ..Default::default()
+            },
+            BlockKind::DHttpResp | BlockKind::DHttpStatus => Block {
+                kind: self,
+                ..Default::default()
+            },
+            BlockKind::LuaCall => Block {
+                kind: self,
+                a: "my_func".into(),
+                b: "".into(),
+                c: "res".into(),
+                ..Default::default()
+            },
+            BlockKind::LuaSetGlobal => Block {
+                kind: self,
+                a: "my_var".into(),
+                b: "100".into(),
+                ..Default::default()
+            },
+            BlockKind::DLuaExpr => Block {
+                kind: self,
+                a: "math.sin(_time)".into(),
+                ..Default::default()
+            },
         }
     }
 }
@@ -718,7 +1186,11 @@ fn field_expr(v: &str) -> Option<String> {
         Some(inner) if !inner.contains(['{', '}']) => inner.trim(),
         _ => e,
     };
-    if e.is_empty() { None } else { Some(format!("({e})")) }
+    if e.is_empty() {
+        None
+    } else {
+        Some(format!("({e})"))
+    }
 }
 
 /// Строка для Lua: обычный текст берётся в кавычки, «=выражение» вычисляется и превращается в строку.
@@ -742,12 +1214,18 @@ fn lua_tmpl(v: &str) -> String {
     let flush = |lit: &mut String, parts: &mut Vec<String>, trim_end: bool, trim_start: bool| {
         let mut l = std::mem::take(lit);
         if trim_start {
-            if let Some(r) = l.trim_start().strip_prefix("..") { l = r.trim_start().to_string(); }
+            if let Some(r) = l.trim_start().strip_prefix("..") {
+                l = r.trim_start().to_string();
+            }
         }
         if trim_end {
-            if let Some(r) = l.trim_end().strip_suffix("..") { l = r.trim_end().to_string(); }
+            if let Some(r) = l.trim_end().strip_suffix("..") {
+                l = r.trim_end().to_string();
+            }
         }
-        if !l.is_empty() { parts.push(quote(&l)); }
+        if !l.is_empty() {
+            parts.push(quote(&l));
+        }
     };
     let mut after_expr = false;
     while let Some(c) = chars.next() {
@@ -760,7 +1238,10 @@ fn lua_tmpl(v: &str) -> String {
             let mut e = String::new();
             let mut closed = false;
             for d in chars.by_ref() {
-                if d == '}' { closed = true; break; }
+                if d == '}' {
+                    closed = true;
+                    break;
+                }
                 e.push(d);
             }
             if !closed {
@@ -770,14 +1251,22 @@ fn lua_tmpl(v: &str) -> String {
             }
             flush(&mut lit, &mut parts, true, after_expr);
             let e = e.trim();
-            parts.push(if e.is_empty() { quote("") } else { format!("tostring({e})") });
+            parts.push(if e.is_empty() {
+                quote("")
+            } else {
+                format!("tostring({e})")
+            });
             after_expr = true;
         } else {
             lit.push(c);
         }
     }
     flush(&mut lit, &mut parts, false, after_expr);
-    if parts.is_empty() { quote("") } else { parts.join(" .. ") }
+    if parts.is_empty() {
+        quote("")
+    } else {
+        parts.join(" .. ")
+    }
 }
 
 /// Условие в одну строку, как в Rust: `{score} > 0`, `{hp} <= 10 && {alive}`, `!{dead}`, `{a} != {b}`.
@@ -860,7 +1349,12 @@ pub fn lua_cond(v: &str) -> String {
 
 fn lua_ident_path(v: &str) -> bool {
     let t = v.trim();
-    !t.is_empty() && t.split('.').all(|p| !p.is_empty() && !p.chars().next().unwrap().is_ascii_digit() && p.chars().all(|c| c.is_alphanumeric() || c == '_'))
+    !t.is_empty()
+        && t.split('.').all(|p| {
+            !p.is_empty()
+                && !p.chars().next().unwrap().is_ascii_digit()
+                && p.chars().all(|c| c.is_alphanumeric() || c == '_')
+        })
 }
 
 fn lua_val(v: &str) -> String {
@@ -885,13 +1379,25 @@ fn lua_expr(v: &str) -> String {
     if let Some(e) = field_expr(t) {
         return e;
     }
-    if t.is_empty() { "0".to_string() } else { t.to_string() }
+    if t.is_empty() {
+        "0".to_string()
+    } else {
+        t.to_string()
+    }
 }
 
 fn emit_stmt(b: &Block, out: &mut String, indent: usize) {
     let pad = || "  ".repeat(indent);
     match b.kind {
-        BlockKind::OnStart | BlockKind::OnProcess | BlockKind::OnTap | BlockKind::OnPress | BlockKind::OnRelease | BlockKind::OnTouchMove | BlockKind::OnVarChanged | BlockKind::OnPropChanged | BlockKind::OnSignal => {}
+        BlockKind::OnStart
+        | BlockKind::OnProcess
+        | BlockKind::OnTap
+        | BlockKind::OnPress
+        | BlockKind::OnRelease
+        | BlockKind::OnTouchMove
+        | BlockKind::OnVarChanged
+        | BlockKind::OnPropChanged
+        | BlockKind::OnSignal => {}
         BlockKind::SetTexture => {
             let tg = lua_target(&b.target);
             *out += &format!("{}{tg}.texture = {}\n", pad(), lua_tmpl(b.a.trim()));
@@ -916,8 +1422,18 @@ fn emit_stmt(b: &Block, out: &mut String, indent: usize) {
             let tg = lua_target(&b.target);
             let (prop, var) = (b.a.trim(), b.b.trim());
             if lua_ident_path(var) && !prop.is_empty() {
-                *out += &format!("{}_node_set({}, {tg}[{}])\n", pad(), quote(var), lua_name(prop));
-                *out += &format!("{}{tg}:watch({}, function(value) _node_set({}, value) end)\n", pad(), lua_name(prop), quote(var));
+                *out += &format!(
+                    "{}_node_set({}, {tg}[{}])\n",
+                    pad(),
+                    quote(var),
+                    lua_name(prop)
+                );
+                *out += &format!(
+                    "{}{tg}:watch({}, function(value) _node_set({}, value) end)\n",
+                    pad(),
+                    lua_name(prop),
+                    quote(var)
+                );
             }
         }
         BlockKind::ExportVar => {
@@ -926,14 +1442,30 @@ fn emit_stmt(b: &Block, out: &mut String, indent: usize) {
             let def = b.c.trim();
             if lua_ident_path(name) {
                 let val = match ty.as_str() {
-                    "bool" => if def == "true" || def == "1" || def == "да" { "true".into() } else { "false".into() },
-                    "int" => def.parse::<i64>().map(|n| n.to_string()).unwrap_or_else(|_| "0".into()),
-                    "float" => def.parse::<f64>().map(|n| format!("{n}")).unwrap_or_else(|_| "0.0".into()),
+                    "bool" => {
+                        if def == "true" || def == "1" || def == "да" {
+                            "true".into()
+                        } else {
+                            "false".into()
+                        }
+                    }
+                    "int" => def
+                        .parse::<i64>()
+                        .map(|n| n.to_string())
+                        .unwrap_or_else(|_| "0".into()),
+                    "float" => def
+                        .parse::<f64>()
+                        .map(|n| format!("{n}"))
+                        .unwrap_or_else(|_| "0.0".into()),
                     "string" | "str" => quote(def),
                     _ => {
-                        if def.is_empty() { "nil".into() }
-                        else if def == "true" || def == "false" || def.parse::<f64>().is_ok() { def.to_string() }
-                        else { quote(def) }
+                        if def.is_empty() {
+                            "nil".into()
+                        } else if def == "true" || def == "false" || def.parse::<f64>().is_ok() {
+                            def.to_string()
+                        } else {
+                            quote(def)
+                        }
                     }
                 };
                 *out += &format!("{}if {name} == nil then {name} = {val} end\n", pad());
@@ -942,7 +1474,12 @@ fn emit_stmt(b: &Block, out: &mut String, indent: usize) {
         BlockKind::Bind => {
             let tg = lua_target(&b.target);
             if !b.a.trim().is_empty() && !b.b.trim().is_empty() {
-                *out += &format!("{}{tg}:bind({}, {})\n", pad(), lua_name(&b.a), lua_name(&b.b));
+                *out += &format!(
+                    "{}{tg}:bind({}, {})\n",
+                    pad(),
+                    lua_name(&b.a),
+                    lua_name(&b.b)
+                );
             }
         }
         BlockKind::Emit => {
@@ -951,30 +1488,84 @@ fn emit_stmt(b: &Block, out: &mut String, indent: usize) {
                 if b.b.trim().is_empty() {
                     *out += &format!("{}{tg}:emit({})\n", pad(), lua_name(&b.a));
                 } else {
-                    *out += &format!("{}{tg}:emit({}, {})\n", pad(), lua_name(&b.a), lua_val(&b.b));
+                    *out += &format!(
+                        "{}{tg}:emit({}, {})\n",
+                        pad(),
+                        lua_name(&b.a),
+                        lua_val(&b.b)
+                    );
                 }
             }
         }
         BlockKind::LoadRes => {
-            *out += &format!("{}load_resources(\"{}\")\n", pad(), b.a.trim().replace(['"', '\\'], ""));
+            *out += &format!(
+                "{}load_resources(\"{}\")\n",
+                pad(),
+                b.a.trim().replace(['"', '\\'], "")
+            );
         }
         BlockKind::Wait => {
             *out += &format!("{}wait({})\n", pad(), lua_expr(&b.a));
         }
         // управляющие и «чистые» узлы разбираются в emit_chain / expr
-        BlockKind::Repeat | BlockKind::Forever | BlockKind::If | BlockKind::IfFloor | BlockKind::Else | BlockKind::End | BlockKind::Branch | BlockKind::Sequence | BlockKind::Log | BlockKind::DoOnce | BlockKind::FlipFlop | BlockKind::While | BlockKind::RandomSwitch | BlockKind::DAbs | BlockKind::DMin | BlockKind::DMax | BlockKind::DClamp => {}
-        BlockKind::DVar | BlockKind::DProp | BlockKind::DMath | BlockKind::DCompare | BlockKind::DLogic | BlockKind::DNot | BlockKind::DRand | BlockKind::DLit | BlockKind::DConcat | BlockKind::DHttpResp | BlockKind::DHttpStatus | BlockKind::DLuaExpr => {}
+        BlockKind::Repeat
+        | BlockKind::Forever
+        | BlockKind::If
+        | BlockKind::IfFloor
+        | BlockKind::Else
+        | BlockKind::End
+        | BlockKind::Branch
+        | BlockKind::Sequence
+        | BlockKind::Log
+        | BlockKind::DoOnce
+        | BlockKind::FlipFlop
+        | BlockKind::While
+        | BlockKind::RandomSwitch
+        | BlockKind::DAbs
+        | BlockKind::DMin
+        | BlockKind::DMax
+        | BlockKind::DClamp => {}
+        BlockKind::DVar
+        | BlockKind::DProp
+        | BlockKind::DMath
+        | BlockKind::DCompare
+        | BlockKind::DLogic
+        | BlockKind::DNot
+        | BlockKind::DRand
+        | BlockKind::DLit
+        | BlockKind::DConcat
+        | BlockKind::DHttpResp
+        | BlockKind::DHttpStatus
+        | BlockKind::DLuaExpr => {}
         BlockKind::SetPos => {
             let tg = lua_target(&b.target);
-            *out += &format!("{}{tg}.x = {}\n{}{tg}.y = {}\n", pad(), lua_expr(&b.a), pad(), lua_expr(&b.b));
+            *out += &format!(
+                "{}{tg}.x = {}\n{}{tg}.y = {}\n",
+                pad(),
+                lua_expr(&b.a),
+                pad(),
+                lua_expr(&b.b)
+            );
         }
         BlockKind::MoveBy => {
             let tg = lua_target(&b.target);
-            *out += &format!("{}{tg}.x = {tg}.x + ({})\n{}{tg}.y = {tg}.y + ({})\n", pad(), lua_expr(&b.a), pad(), lua_expr(&b.b));
+            *out += &format!(
+                "{}{tg}.x = {tg}.x + ({})\n{}{tg}.y = {tg}.y + ({})\n",
+                pad(),
+                lua_expr(&b.a),
+                pad(),
+                lua_expr(&b.b)
+            );
         }
         BlockKind::SetSize => {
             let tg = lua_target(&b.target);
-            *out += &format!("{}{tg}.w = {}\n{}{tg}.h = {}\n", pad(), lua_expr(&b.a), pad(), lua_expr(&b.b));
+            *out += &format!(
+                "{}{tg}.w = {}\n{}{tg}.h = {}\n",
+                pad(),
+                lua_expr(&b.a),
+                pad(),
+                lua_expr(&b.b)
+            );
         }
         BlockKind::SetText => {
             let tg = lua_target(&b.target);
@@ -1000,7 +1591,11 @@ fn emit_stmt(b: &Block, out: &mut String, indent: usize) {
             let tg = lua_target(&b.target);
             *out += &format!("{}{tg}.text_stroke = {}\n", pad(), lua_expr(&b.a));
             if !b.b.trim().is_empty() {
-                *out += &format!("{}{tg}.text_stroke_color = {}\n", pad(), lua_str(b.b.trim()));
+                *out += &format!(
+                    "{}{tg}.text_stroke_color = {}\n",
+                    pad(),
+                    lua_str(b.b.trim())
+                );
             }
         }
         BlockKind::SetShadow => {
@@ -1017,24 +1612,53 @@ fn emit_stmt(b: &Block, out: &mut String, indent: usize) {
         }
         BlockKind::AddVar => {
             if let Some(name) = lua_var(&b.a) {
-                *out += &format!("{}{name} = (tonumber({name}) or 0) + ({})\n", pad(), lua_expr(&b.b));
+                *out += &format!(
+                    "{}{name} = (tonumber({name}) or 0) + ({})\n",
+                    pad(),
+                    lua_expr(&b.b)
+                );
             }
         }
         BlockKind::MoveSlide => {
             let tg = lua_target(&b.target);
-            *out += &format!("{}{tg}:move_and_slide({}, {})\n", pad(), lua_expr(&b.a), lua_expr(&b.b));
+            *out += &format!(
+                "{}{tg}:move_and_slide({}, {})\n",
+                pad(),
+                lua_expr(&b.a),
+                lua_expr(&b.b)
+            );
         }
         BlockKind::SetCamera => {
             let tg = lua_target(&b.target);
-            *out += &format!("{}camera.target = {tg}\ncamera.zoom = {}\n", pad(), lua_expr(&b.a));
+            *out += &format!(
+                "{}camera.target = {tg}\ncamera.zoom = {}\n",
+                pad(),
+                lua_expr(&b.a)
+            );
         }
         BlockKind::CreateElem => {
-            let kind = if b.target.trim().is_empty() { "rect" } else { b.target.trim() };
-            *out += &format!("{}create({}, {}, {}, nil, nil, {})\n", pad(), lua_name(kind), lua_expr(&b.a), lua_expr(&b.b), lua_val(&b.c));
+            let kind = if b.target.trim().is_empty() {
+                "rect"
+            } else {
+                b.target.trim()
+            };
+            *out += &format!(
+                "{}create({}, {}, {}, nil, nil, {})\n",
+                pad(),
+                lua_name(kind),
+                lua_expr(&b.a),
+                lua_expr(&b.b),
+                lua_val(&b.c)
+            );
         }
         BlockKind::CloneElem | BlockKind::Spawn => {
             let tg = lua_target(&b.target);
-            *out += &format!("{}clone({tg}, {}, {})\n", pad(), lua_expr(&b.a), lua_expr(&b.b));
+            *out += &format!(
+                "{}clone({tg}, {}, {})\n",
+                pad(),
+                lua_expr(&b.a),
+                lua_expr(&b.b)
+            );
         }
         BlockKind::Destroy => {
             let tg = lua_target(&b.target);
@@ -1046,30 +1670,66 @@ fn emit_stmt(b: &Block, out: &mut String, indent: usize) {
         }
         BlockKind::SetBar => {
             let tg = lua_target(&b.target);
-            *out += &format!("{}{tg}.value = {}\n{}{tg}.max_value = {}\n", pad(), lua_expr(&b.a), pad(), lua_expr(&b.b));
+            *out += &format!(
+                "{}{tg}.value = {}\n{}{tg}.max_value = {}\n",
+                pad(),
+                lua_expr(&b.a),
+                pad(),
+                lua_expr(&b.b)
+            );
         }
         BlockKind::CameraShake => {
-            *out += &format!("{}camera.shake({}, {})\n", pad(), lua_expr(&b.a), lua_expr(&b.b));
+            *out += &format!(
+                "{}camera.shake({}, {})\n",
+                pad(),
+                lua_expr(&b.a),
+                lua_expr(&b.b)
+            );
         }
         BlockKind::Particles => {
-            *out += &format!("{}particles({}, {}, {}, 14)\n", pad(), lua_expr(&b.a), lua_expr(&b.b), lua_val(&b.c));
+            *out += &format!(
+                "{}particles({}, {}, {}, 14)\n",
+                pad(),
+                lua_expr(&b.a),
+                lua_expr(&b.b),
+                lua_val(&b.c)
+            );
         }
         BlockKind::CustomParticles => {
-            let st = if b.target.trim().is_empty() { "burst" } else { b.target.trim() };
-            *out += &format!("{}particles_preset({}, {}, {}, {})\n", pad(), lua_expr(&b.a), lua_expr(&b.b), lua_name(st), lua_val(&b.c));
+            let st = if b.target.trim().is_empty() {
+                "burst"
+            } else {
+                b.target.trim()
+            };
+            *out += &format!(
+                "{}particles_preset({}, {}, {}, {})\n",
+                pad(),
+                lua_expr(&b.a),
+                lua_expr(&b.b),
+                lua_name(st),
+                lua_val(&b.c)
+            );
         }
         BlockKind::PlaySound => {
             *out += &format!("{}play_sound({})\n", pad(), lua_val(&b.a));
         }
         BlockKind::PlayMusic => {
-            let vol = if b.b.trim().is_empty() { "1.0".to_string() } else { lua_expr(&b.b) };
+            let vol = if b.b.trim().is_empty() {
+                "1.0".to_string()
+            } else {
+                lua_expr(&b.b)
+            };
             *out += &format!("{}play_music({}, {})\n", pad(), lua_val(&b.a), vol);
         }
         BlockKind::StopMusic => {
             *out += &format!("{}stop_music()\n", pad());
         }
         BlockKind::GoNode => {
-            let fx = if b.b.trim().is_empty() { "fade" } else { b.b.trim() };
+            let fx = if b.b.trim().is_empty() {
+                "fade"
+            } else {
+                b.b.trim()
+            };
             *out += &format!("{}go({}, {})\n", pad(), lua_name(&b.a), lua_name(fx));
         }
         BlockKind::RunLua => {
@@ -1134,7 +1794,13 @@ const BOOLS: &[&str] = &["true", "false"];
 const TYPES: &[&str] = &["float", "int", "bool", "String"];
 
 const fn fd(idx: u8, label: &'static str, ft: FT, pin: bool, hint: &'static str) -> Field {
-    Field { idx, label, ft, pin, hint }
+    Field {
+        idx,
+        label,
+        ft,
+        pin,
+        hint,
+    }
 }
 
 /// Список полей узла в порядке показа.
@@ -1142,73 +1808,303 @@ pub fn fields(kind: BlockKind) -> Vec<Field> {
     use BlockKind as K;
     let tg = fd(0, "Объект", FT::Pick(1), true, "");
     match kind {
-        K::OnTap | K::OnPress | K::OnRelease => vec![fd(0, "Объект", FT::Pick(1), false, "Чьё нажатие ловить (пусто или self — этот объект)")],
-        K::OnStart | K::OnProcess | K::StopMusic | K::Forever | K::Sequence | K::Else | K::End => vec![],
+        K::OnTap | K::OnPress | K::OnRelease => vec![fd(
+            0,
+            "Объект",
+            FT::Pick(1),
+            false,
+            "Чьё нажатие ловить (пусто или self — этот объект)",
+        )],
+        K::OnStart | K::OnProcess | K::StopMusic | K::Forever | K::Sequence | K::Else | K::End => {
+            vec![]
+        }
         K::OnTouchMove => vec![fd(1, "x, y, dx, dy", FT::Param, false, "")],
-        K::OnVarChanged => vec![fd(1, "Переменная", FT::Pick(2), false, ""), fd(0, "value, old", FT::Param, false, "")],
-        K::OnPropChanged => vec![tg, fd(1, "Свойство", FT::Pick(0), false, ""), fd(0, "value, old", FT::Param, false, "")],
-        K::OnSignal => vec![tg, fd(1, "Сигнал", FT::Pick(3), false, ""), fd(0, "value, old", FT::Param, false, "")],
-        K::LoadRes => vec![fd(1, "Перем. %", FT::Text, false, "Переменная для процентов")],
+        K::OnVarChanged => vec![
+            fd(1, "Переменная", FT::Pick(2), false, ""),
+            fd(0, "value, old", FT::Param, false, ""),
+        ],
+        K::OnPropChanged => vec![
+            tg,
+            fd(1, "Свойство", FT::Pick(0), false, ""),
+            fd(0, "value, old", FT::Param, false, ""),
+        ],
+        K::OnSignal => vec![
+            tg,
+            fd(1, "Сигнал", FT::Pick(3), false, ""),
+            fd(0, "value, old", FT::Param, false, ""),
+        ],
+        K::LoadRes => vec![fd(
+            1,
+            "Перем. %",
+            FT::Text,
+            false,
+            "Переменная для процентов",
+        )],
         K::Wait => vec![fd(1, "Секунд", FT::Text, true, "Секунды")],
-        K::Repeat => vec![fd(1, "Раз", FT::Text, true, "Сколько раз")],
-        K::If | K::Branch => vec![fd(1, "Условие", FT::Text, true, "Условие в одну строку: {score} > 0, {hp} <= 10 && {alive}, !{dead}")],
+        K::Repeat => vec![fd(1, "Раз", FT::Text, true, "Сколько раз (номер повтора: i)")],
+        K::If | K::Branch => vec![fd(
+            1,
+            "Условие",
+            FT::Text,
+            true,
+            "Условие в одну строку: {score} > 0, {hp} <= 10 && {alive}, !{dead}",
+        )],
         K::While => vec![fd(1, "Условие", FT::Text, true, "Пока условие верно")],
         K::Log => vec![fd(1, "Текст", FT::Text, true, "Что вывести в консоль")],
         K::DoOnce | K::FlipFlop | K::RandomSwitch => vec![],
         K::DAbs => vec![fd(1, "A", FT::Text, true, "A")],
-        K::DMin | K::DMax => vec![fd(1, "A", FT::Text, true, "A"), fd(2, "B", FT::Text, true, "B")],
-        K::DClamp => vec![fd(1, "Значение", FT::Text, true, "Значение"), fd(2, "Мин", FT::Text, true, "Мин"), fd(3, "Макс", FT::Text, true, "Макс")],
+        K::DMin | K::DMax => vec![
+            fd(1, "A", FT::Text, true, "A"),
+            fd(2, "B", FT::Text, true, "B"),
+        ],
+        K::DClamp => vec![
+            fd(1, "Значение", FT::Text, true, "Значение"),
+            fd(2, "Мин", FT::Text, true, "Мин"),
+            fd(3, "Макс", FT::Text, true, "Макс"),
+        ],
         K::IfFloor | K::Destroy => vec![tg],
-        K::SetPos => vec![tg, fd(1, "X", FT::Text, true, "X"), fd(2, "Y", FT::Text, true, "Y")],
-        K::MoveBy | K::MoveSlide => vec![tg, fd(1, "dX", FT::Text, true, "dX"), fd(2, "dY", FT::Text, true, "dY")],
-        K::Spawn | K::CloneElem => vec![tg, fd(1, "X", FT::Text, true, "X"), fd(2, "Y", FT::Text, true, "Y")],
-        K::SetSize => vec![tg, fd(1, "Ширина", FT::Text, true, "Ширина"), fd(2, "Высота", FT::Text, true, "Высота")],
-        K::SetText => vec![tg, fd(1, "Текст", FT::Text, true, "Текст (можно {переменная})")],
+        K::SetPos => vec![
+            tg,
+            fd(1, "X", FT::Text, true, "X"),
+            fd(2, "Y", FT::Text, true, "Y"),
+        ],
+        K::MoveBy | K::MoveSlide => vec![
+            tg,
+            fd(1, "dX", FT::Text, true, "dX"),
+            fd(2, "dY", FT::Text, true, "dY"),
+        ],
+        K::Spawn | K::CloneElem => vec![
+            tg,
+            fd(1, "X", FT::Text, true, "X"),
+            fd(2, "Y", FT::Text, true, "Y"),
+        ],
+        K::SetSize => vec![
+            tg,
+            fd(1, "Ширина", FT::Text, true, "Ширина"),
+            fd(2, "Высота", FT::Text, true, "Высота"),
+        ],
+        K::SetText => vec![
+            tg,
+            fd(1, "Текст", FT::Text, true, "Текст (можно {переменная})"),
+        ],
         K::SetFontSize => vec![tg, fd(1, "Размер", FT::Text, true, "Размер текста")],
         K::SetRadius => vec![tg, fd(1, "Радиус", FT::Text, true, "Скругление")],
         K::SetColor => vec![tg, fd(1, "Цвет", FT::Text, true, "Цвет (#HEX)")],
         K::SetVisible => vec![tg, fd(1, "Виден", FT::Cycle(BOOLS), true, "")],
         K::SetFlip => vec![tg, fd(1, "Зеркало", FT::Cycle(BOOLS), true, "")],
-        K::SetStroke | K::SetShadow => vec![tg, fd(1, "Размер", FT::Text, true, "Размер"), fd(2, "Цвет", FT::Text, true, "Цвет (HEX)")],
-        K::SetVar | K::AddVar => vec![fd(1, "Переменная", FT::Pick(2), true, ""), fd(2, "Значение", FT::Text, true, "Значение (число, текст или =выражение)")],
-        K::SetBar => vec![tg, fd(1, "Значение", FT::Text, true, "Значение"), fd(2, "Максимум", FT::Text, true, "Максимум")],
+        K::SetStroke | K::SetShadow => vec![
+            tg,
+            fd(1, "Размер", FT::Text, true, "Размер"),
+            fd(2, "Цвет", FT::Text, true, "Цвет (HEX)"),
+        ],
+        K::SetVar | K::AddVar => vec![
+            fd(1, "Переменная", FT::Pick(2), true, ""),
+            fd(
+                2,
+                "Значение",
+                FT::Text,
+                true,
+                "Значение (число, текст или =выражение)",
+            ),
+        ],
+        K::SetBar => vec![
+            tg,
+            fd(1, "Значение", FT::Text, true, "Значение"),
+            fd(2, "Максимум", FT::Text, true, "Максимум"),
+        ],
         K::SetCamera => vec![tg, fd(1, "Зум", FT::Text, true, "Зум камеры (1 = 100%)")],
-        K::CreateElem => vec![fd(0, "Тип", FT::Text, false, "Тип (rect/circle/text/button/bar)"), fd(1, "X", FT::Text, true, "X"), fd(2, "Y", FT::Text, true, "Y"), fd(3, "Цвет", FT::Text, true, "Цвет (#HEX) или текст")],
-        K::SetTexture => vec![tg, fd(1, "Путь", FT::Text, true, "Путь: res/images/hero{score}.png — в {…} можно переменную")],
-        K::SetProp => vec![tg, fd(1, "Свойство", FT::Pick(0), true, ""), fd(2, "Значение", FT::Text, true, "Значение (число, текст или =выражение)")],
-        K::GetProp => vec![fd(1, "Переменная", FT::Pick(2), true, ""), tg, fd(2, "Свойство", FT::Pick(0), true, "")],
-        K::Intercept => vec![tg, fd(1, "Свойство", FT::Pick(0), false, ""), fd(2, "Переменная", FT::Pick(2), false, "")],
-        K::ExportVar => vec![fd(1, "Имя", FT::Text, false, "Имя переменной (speed, health...)"), fd(2, "Тип", FT::Cycle(TYPES), false, ""), fd(3, "По умолч.", FT::Text, false, "Значение по умолчанию")],
-        K::Bind => vec![tg, fd(1, "Свойство", FT::Pick(0), true, ""), fd(2, "Переменная", FT::Pick(2), true, "")],
-        K::Emit => vec![tg, fd(1, "Сигнал", FT::Pick(3), true, ""), fd(2, "Значение", FT::Text, true, "Значение (необязательно, =выражение)")],
-        K::CameraShake => vec![fd(1, "Сила", FT::Text, true, "Сила тряски"), fd(2, "Время", FT::Text, true, "Время (сек)")],
-        K::Particles => vec![fd(1, "X", FT::Text, true, "X"), fd(2, "Y", FT::Text, true, "Y"), fd(3, "Цвет", FT::Text, true, "Цвет (HEX)")],
-        K::CustomParticles => vec![fd(0, "Стиль", FT::Text, false, "Стиль (burst/fountain/smoke/snow/square)"), fd(1, "X", FT::Text, true, "X"), fd(2, "Y", FT::Text, true, "Y"), fd(3, "Цвет", FT::Text, true, "Цвет (HEX)")],
+        K::CreateElem => vec![
+            fd(
+                0,
+                "Тип",
+                FT::Text,
+                false,
+                "Тип (rect/circle/text/button/bar)",
+            ),
+            fd(1, "X", FT::Text, true, "X"),
+            fd(2, "Y", FT::Text, true, "Y"),
+            fd(3, "Цвет", FT::Text, true, "Цвет (#HEX) или текст"),
+        ],
+        K::SetTexture => vec![
+            tg,
+            fd(
+                1,
+                "Путь",
+                FT::Text,
+                true,
+                "Путь: res/images/hero{score}.png — в {…} можно переменную",
+            ),
+        ],
+        K::SetProp => vec![
+            tg,
+            fd(1, "Свойство", FT::Pick(0), true, ""),
+            fd(
+                2,
+                "Значение",
+                FT::Text,
+                true,
+                "Значение (число, текст или =выражение)",
+            ),
+        ],
+        K::GetProp => vec![
+            fd(1, "Переменная", FT::Pick(2), true, ""),
+            tg,
+            fd(2, "Свойство", FT::Pick(0), true, ""),
+        ],
+        K::Intercept => vec![
+            tg,
+            fd(1, "Свойство", FT::Pick(0), false, ""),
+            fd(2, "Переменная", FT::Pick(2), false, ""),
+        ],
+        K::ExportVar => vec![
+            fd(
+                1,
+                "Имя",
+                FT::Text,
+                false,
+                "Имя переменной (speed, health...)",
+            ),
+            fd(2, "Тип", FT::Cycle(TYPES), false, ""),
+            fd(3, "По умолч.", FT::Text, false, "Значение по умолчанию"),
+        ],
+        K::Bind => vec![
+            tg,
+            fd(1, "Свойство", FT::Pick(0), true, ""),
+            fd(2, "Переменная", FT::Pick(2), true, ""),
+        ],
+        K::Emit => vec![
+            tg,
+            fd(1, "Сигнал", FT::Pick(3), true, ""),
+            fd(
+                2,
+                "Значение",
+                FT::Text,
+                true,
+                "Значение (необязательно, =выражение)",
+            ),
+        ],
+        K::CameraShake => vec![
+            fd(1, "Сила", FT::Text, true, "Сила тряски"),
+            fd(2, "Время", FT::Text, true, "Время (сек)"),
+        ],
+        K::Particles => vec![
+            fd(1, "X", FT::Text, true, "X"),
+            fd(2, "Y", FT::Text, true, "Y"),
+            fd(3, "Цвет", FT::Text, true, "Цвет (HEX)"),
+        ],
+        K::CustomParticles => vec![
+            fd(
+                0,
+                "Стиль",
+                FT::Text,
+                false,
+                "Стиль (burst/fountain/smoke/snow/square)",
+            ),
+            fd(1, "X", FT::Text, true, "X"),
+            fd(2, "Y", FT::Text, true, "Y"),
+            fd(3, "Цвет", FT::Text, true, "Цвет (HEX)"),
+        ],
         K::PlaySound => vec![fd(1, "Звук", FT::Text, true, "Путь к звуку")],
-        K::PlayMusic => vec![fd(1, "Музыка", FT::Text, true, "Путь к музыке"), fd(2, "Громкость", FT::Text, true, "Громкость (0..1)")],
-        K::GoNode => vec![fd(1, "Нода", FT::Pick(4), true, ""), fd(2, "Эффект", FT::Pick(5), true, "")],
+        K::PlayMusic => vec![
+            fd(1, "Музыка", FT::Text, true, "Путь к музыке"),
+            fd(2, "Громкость", FT::Text, true, "Громкость (0..1)"),
+        ],
+        K::GoNode => vec![
+            fd(1, "Нода", FT::Pick(4), true, ""),
+            fd(2, "Эффект", FT::Pick(5), true, ""),
+        ],
         K::RunLua => vec![fd(1, "Код", FT::Code, false, "Код Lua")],
         K::DVar => vec![fd(1, "Переменная", FT::Pick(2), true, "")],
         K::DProp => vec![tg, fd(1, "Свойство", FT::Pick(0), true, "")],
-        K::DMath => vec![fd(1, "A", FT::Text, true, "A"), fd(3, "Знак", FT::Cycle(OPS_MATH), false, ""), fd(2, "B", FT::Text, true, "B")],
+        K::DMath => vec![
+            fd(1, "A", FT::Text, true, "A"),
+            fd(3, "Знак", FT::Cycle(OPS_MATH), false, ""),
+            fd(2, "B", FT::Text, true, "B"),
+        ],
         K::DCompare => vec![
             fd(1, "A", FT::Text, true, "A"),
             fd(3, "Знак", FT::Cycle(OPS_CMP), false, ""),
             fd(2, "B", FT::Text, true, "B"),
-            fd(0, "Ещё…", FT::Text, false, "Сколько угодно условий в одной строке: && {hp} > 3 || {x} == 2 && !{dead}"),
+            fd(
+                0,
+                "Ещё…",
+                FT::Text,
+                false,
+                "Сколько угодно условий в одной строке: && {hp} > 3 || {x} == 2 && !{dead}",
+            ),
         ],
-        K::DLogic => vec![fd(1, "A", FT::Text, true, "A (true/false)"), fd(3, "Знак", FT::Cycle(OPS_LOGIC), false, ""), fd(2, "B", FT::Text, true, "B (true/false)")],
+        K::DLogic => vec![
+            fd(1, "A", FT::Text, true, "A (true/false)"),
+            fd(3, "Знак", FT::Cycle(OPS_LOGIC), false, ""),
+            fd(2, "B", FT::Text, true, "B (true/false)"),
+        ],
         K::DNot => vec![fd(1, "Значение", FT::Text, true, "true/false")],
-        K::DRand => vec![fd(1, "От", FT::Text, true, "От"), fd(2, "До", FT::Text, true, "До")],
-        K::DLit => vec![fd(1, "Значение", FT::Text, false, "Число, текст, true/false")],
-        K::DConcat => vec![fd(1, "A", FT::Text, true, "A"), fd(2, "B", FT::Text, true, "B")],
-        K::HttpGet => vec![fd(1, "URL", FT::Text, true, "Адрес: https://... (можно {переменная})"), fd(2, "В перем.", FT::Pick(2), true, "Переменная для ответа")],
-        K::HttpPost => vec![fd(0, "URL", FT::Text, false, "Адрес: https://..."), fd(1, "Тело", FT::Text, true, "Тело запроса (JSON или текст)"), fd(2, "В перем.", FT::Pick(2), true, "Переменная для ответа")],
+        K::DRand => vec![
+            fd(1, "От", FT::Text, true, "От"),
+            fd(2, "До", FT::Text, true, "До"),
+        ],
+        K::DLit => vec![fd(
+            1,
+            "Значение",
+            FT::Text,
+            false,
+            "Число, текст, true/false",
+        )],
+        K::DConcat => vec![
+            fd(1, "A", FT::Text, true, "A"),
+            fd(2, "B", FT::Text, true, "B"),
+        ],
+        K::HttpGet => vec![
+            fd(
+                1,
+                "URL",
+                FT::Text,
+                true,
+                "Адрес: https://... (можно {переменная})",
+            ),
+            fd(2, "В перем.", FT::Pick(2), true, "Переменная для ответа"),
+        ],
+        K::HttpPost => vec![
+            fd(0, "URL", FT::Text, false, "Адрес: https://..."),
+            fd(1, "Тело", FT::Text, true, "Тело запроса (JSON или текст)"),
+            fd(2, "В перем.", FT::Pick(2), true, "Переменная для ответа"),
+        ],
         K::OpenUrl => vec![fd(1, "URL", FT::Text, true, "Ссылка: https://...")],
         K::DHttpResp | K::DHttpStatus => vec![],
-        K::LuaCall => vec![fd(1, "Функция", FT::Text, false, "Имя Lua-функции"), fd(2, "Аргументы", FT::Text, true, "Аргументы через запятую (необязательно)"), fd(3, "Результат в", FT::Pick(2), true, "Переменная для результата (необязательно)")],
-        K::LuaSetGlobal => vec![fd(1, "Имя Lua", FT::Text, false, "Имя глобальной переменной Lua"), fd(2, "Значение", FT::Text, true, "Значение или =выражение")],
-        K::DLuaExpr => vec![fd(1, "Выражение", FT::Text, false, "Любое Lua-выражение, например math.sin(_time)")],
+        K::LuaCall => vec![
+            fd(1, "Функция", FT::Text, false, "Имя Lua-функции"),
+            fd(
+                2,
+                "Аргументы",
+                FT::Text,
+                true,
+                "Аргументы через запятую (необязательно)",
+            ),
+            fd(
+                3,
+                "Результат в",
+                FT::Pick(2),
+                true,
+                "Переменная для результата (необязательно)",
+            ),
+        ],
+        K::LuaSetGlobal => vec![
+            fd(
+                1,
+                "Имя Lua",
+                FT::Text,
+                false,
+                "Имя глобальной переменной Lua",
+            ),
+            fd(2, "Значение", FT::Text, true, "Значение или =выражение"),
+        ],
+        K::DLuaExpr => vec![fd(
+            1,
+            "Выражение",
+            FT::Text,
+            false,
+            "Любое Lua-выражение, например math.sin(_time)",
+        )],
     }
 }
 
@@ -1259,7 +2155,11 @@ pub fn next_id(bl: &[Block]) -> u32 {
     bl.iter().map(|b| b.id).max().unwrap_or(0) + 1
 }
 pub fn index_of(bl: &[Block], id: u32) -> Option<usize> {
-    if id == 0 { None } else { bl.iter().position(|b| b.id == id) }
+    if id == 0 {
+        None
+    } else {
+        bl.iter().position(|b| b.id == id)
+    }
 }
 
 /// Удаляет узел и все провода, которые вели к нему.
@@ -1270,13 +2170,19 @@ pub fn remove_node(bl: &mut Vec<Block>, idx: usize) {
     let id = bl.remove(idx).id;
     for b in bl.iter_mut() {
         for o in b.out.iter_mut() {
-            if *o == id { *o = 0; }
+            if *o == id {
+                *o = 0;
+            }
         }
         for o in b.extra_outs.iter_mut() {
-            if *o == id { *o = 0; }
+            if *o == id {
+                *o = 0;
+            }
         }
         for i in b.ins.iter_mut() {
-            if *i == id { *i = 0; }
+            if *i == id {
+                *i = 0;
+            }
         }
     }
 }
@@ -1348,11 +2254,28 @@ pub fn migrate(old: &[Block]) -> Vec<Block> {
 /// Старый If с полями «A знак B» → одна строка условия `{A} знак B` (для показа в редакторе).
 pub fn upgrade_if(b: &mut Block) {
     if b.kind == BlockKind::If && (!b.b.trim().is_empty() || !b.c.trim().is_empty()) {
-        let op = if b.b.trim().is_empty() { "==" } else { b.b.trim() };
+        let op = if b.b.trim().is_empty() {
+            "=="
+        } else {
+            b.b.trim()
+        };
         let a = b.a.trim();
-        let a = if lua_ident_path(a) { format!("{{{a}}}") } else { a.to_string() };
+        let a = if lua_ident_path(a) {
+            format!("{{{a}}}")
+        } else {
+            a.to_string()
+        };
         let c = b.c.trim();
-        let c = if c.parse::<f64>().is_ok() || c == "true" || c == "false" || c.starts_with('"') || c.starts_with('\'') { c.to_string() } else { format!("\"{c}\"") };
+        let c = if c.parse::<f64>().is_ok()
+            || c == "true"
+            || c == "false"
+            || c.starts_with('"')
+            || c.starts_with('\'')
+        {
+            c.to_string()
+        } else {
+            format!("\"{c}\"")
+        };
         b.a = format!("{a} {op} {c}");
         b.b.clear();
         b.c.clear();
@@ -1381,8 +2304,13 @@ pub fn compare_tail(line: &str) -> Option<String> {
     if t.is_empty() {
         return None;
     }
-    let lead = t.starts_with("&&") || t.starts_with("||") || t.starts_with("and ") || t.starts_with("or ");
-    let src = if lead { t.to_string() } else { format!("&& {t}") };
+    let lead =
+        t.starts_with("&&") || t.starts_with("||") || t.starts_with("and ") || t.starts_with("or ");
+    let src = if lead {
+        t.to_string()
+    } else {
+        format!("&& {t}")
+    };
     Some(lua_cond(&src).trim().to_string())
 }
 
@@ -1406,9 +2334,7 @@ fn expr(g: &[Block], b: &Block, depth: usize) -> String {
     };
     let (a, bb) = (lua_expr(&rb.a), lua_expr(&rb.b));
     match b.kind {
-        BlockKind::DVar => {
-            lua_var(&rb.a).unwrap_or_else(|| "nil".into())
-        }
+        BlockKind::DVar => lua_var(&rb.a).unwrap_or_else(|| "nil".into()),
         BlockKind::DProp => format!("{}[{}]", lua_target(&b.target), lua_name(&rb.a)),
         BlockKind::DMath => {
             let op = match b.c.trim() {
@@ -1430,7 +2356,10 @@ fn expr(g: &[Block], b: &Block, depth: usize) -> String {
                 None => base,
             }
         }
-        BlockKind::DLogic => format!("(({a}) {} ({bb}))", if b.c.trim() == "or" { "or" } else { "and" }),
+        BlockKind::DLogic => format!(
+            "(({a}) {} ({bb}))",
+            if b.c.trim() == "or" { "or" } else { "and" }
+        ),
         BlockKind::DNot => format!("(not ({a}))"),
         BlockKind::DRand => format!("rand({a}, {bb})"),
         BlockKind::DAbs => format!("math.abs({a})"),
@@ -1443,7 +2372,11 @@ fn expr(g: &[Block], b: &Block, depth: usize) -> String {
         BlockKind::DHttpStatus => "http.last_status".into(),
         BlockKind::DLuaExpr => {
             let e = b.a.trim();
-            if e.is_empty() { "nil".into() } else { format!("({e})") }
+            if e.is_empty() {
+                "nil".into()
+            } else {
+                format!("({e})")
+            }
         }
         _ => "nil".into(),
     }
@@ -1454,7 +2387,14 @@ const MAX_SCRIPT_LEN: usize = 600_000;
 
 /// `seen` — только узлы текущего пути (защита от петель). После выхода из цепочки они снимаются, поэтому узел,
 /// в который сходятся несколько веток (например «Перейти на ноду» после True и False), попадает в код в каждой из них.
-fn emit_chain(g: &[Block], mut id: u32, ind: usize, out: &mut String, seen: &mut Vec<u32>, had_wait: &mut bool) {
+fn emit_chain(
+    g: &[Block],
+    mut id: u32,
+    ind: usize,
+    out: &mut String,
+    seen: &mut Vec<u32>,
+    had_wait: &mut bool,
+) {
     let base = seen.len();
     loop {
         if id == 0 || seen.contains(&id) || out.len() > MAX_SCRIPT_LEN {
@@ -1503,6 +2443,8 @@ fn emit_chain(g: &[Block], mut id: u32, ind: usize, out: &mut String, seen: &mut
             }
             BlockKind::Repeat => {
                 *out += &format!("{pad}for _i = 1, tonumber({}) or 0 do\n", lua_expr(&b.a));
+                // номер повтора (1, 2, 3...) доступен в теле как `i`: так копии можно разложить по `self.x + self.w * i`
+                *out += &format!("{pad}  local i = _i\n");
                 let mut hw = false;
                 emit_chain(g, raw.out[0], ind + 1, out, seen, &mut hw);
                 *out += &format!("{pad}end\n");
@@ -1522,7 +2464,13 @@ fn emit_chain(g: &[Block], mut id: u32, ind: usize, out: &mut String, seen: &mut
                 let head = match b.kind {
                     // старый If с полями «A знак B» (b/c заполнены) — как раньше
                     BlockKind::If if !b.b.trim().is_empty() || !b.c.trim().is_empty() => {
-                        let op = if b.b.trim() == "!=" { "~=" } else if b.b.trim().is_empty() { "==" } else { b.b.trim() };
+                        let op = if b.b.trim() == "!=" {
+                            "~="
+                        } else if b.b.trim().is_empty() {
+                            "=="
+                        } else {
+                            b.b.trim()
+                        };
                         format!("({}) {} ({})", lua_expr(&b.a), op, lua_val(&b.c))
                     }
                     BlockKind::IfFloor => format!("{}:is_on_floor()", lua_target(&b.target)),
@@ -1544,7 +2492,11 @@ fn emit_chain(g: &[Block], mut id: u32, ind: usize, out: &mut String, seen: &mut
                 for s in 0..n_outs.saturating_sub(1) {
                     emit_chain(g, raw.get_out(s), ind, out, seen, had_wait);
                 }
-                id = if n_outs > 0 { raw.get_out(n_outs - 1) } else { 0 };
+                id = if n_outs > 0 {
+                    raw.get_out(n_outs - 1)
+                } else {
+                    0
+                };
             }
             BlockKind::HttpGet => {
                 let url_expr = lua_tmpl(&b.a);
@@ -1569,7 +2521,9 @@ fn emit_chain(g: &[Block], mut id: u32, ind: usize, out: &mut String, seen: &mut
                 let var = lua_var(&b.b);
                 let has_cb = raw.out[1] != 0 || var.is_some();
                 if has_cb {
-                    *out += &format!("{pad}http.post({url_expr}, {body_expr}, function(_resp, _status, _err)\n");
+                    *out += &format!(
+                        "{pad}http.post({url_expr}, {body_expr}, function(_resp, _status, _err)\n"
+                    );
                     if let Some(var) = &var {
                         *out += &format!("{pad}  {var} = _resp\n");
                     }
@@ -1603,20 +2557,43 @@ pub fn compile(blocks: &[Block]) -> String {
     let mut out = String::new();
     // старые проекты: «При нажатии» + «При отпускании» на одном объекте — это пара нажал/отпустил (эффект кнопки),
     // а не «тап после отпускания», поэтому «При нажатии» срабатывает при касании
-    let press_release_pair = g.iter().any(|b| b.kind == BlockKind::OnRelease) && g.iter().any(|b| b.kind == BlockKind::OnTap);
+    let press_release_pair = g.iter().any(|b| b.kind == BlockKind::OnRelease)
+        && g.iter().any(|b| b.kind == BlockKind::OnTap);
     for ev in g.iter().filter(|b| b.kind.is_event()) {
         let (head, foot, ind): (String, &str, usize) = match ev.kind {
             BlockKind::OnStart => (String::new(), "", 0),
             BlockKind::OnProcess => ("function _process(dt)\n".into(), "end\n", 1),
-            BlockKind::OnTap if press_release_pair => (touch_head(&ev.target, "onBegan", "ev"), "end\n", 1),
+            BlockKind::OnTap if press_release_pair => {
+                (touch_head(&ev.target, "onBegan", "ev"), "end\n", 1)
+            }
             BlockKind::OnTap => (touch_head(&ev.target, "onTap", ""), "end\n", 1),
             BlockKind::OnRelease => (touch_head(&ev.target, "onRelease", "x, y"), "end\n", 1),
             BlockKind::OnPress => (touch_head(&ev.target, "onBegan", "ev"), "end\n", 1),
             BlockKind::OnTouchMove => ("function onTouchMove(x, y, dx, dy)\n".into(), "end\n", 1),
             // в теле доступны `value` (новое значение / первый аргумент сигнала) и `old` (прежнее / второй аргумент)
-            BlockKind::OnVarChanged => (format!("watch({}, function(value, old)\n", lua_name(&ev.a)), "end)\n", 1),
-            BlockKind::OnPropChanged => (format!("{}:watch({}, function(value, old)\n", lua_target(&ev.target), lua_name(&ev.a)), "end)\n", 1),
-            BlockKind::OnSignal => (format!("{}:connect({}, function(value, old)\n", lua_target(&ev.target), lua_name(&ev.a)), "end)\n", 1),
+            BlockKind::OnVarChanged => (
+                format!("watch({}, function(value, old)\n", lua_name(&ev.a)),
+                "end)\n",
+                1,
+            ),
+            BlockKind::OnPropChanged => (
+                format!(
+                    "{}:watch({}, function(value, old)\n",
+                    lua_target(&ev.target),
+                    lua_name(&ev.a)
+                ),
+                "end)\n",
+                1,
+            ),
+            BlockKind::OnSignal => (
+                format!(
+                    "{}:connect({}, function(value, old)\n",
+                    lua_target(&ev.target),
+                    lua_name(&ev.a)
+                ),
+                "end)\n",
+                1,
+            ),
             _ => continue,
         };
         out += &head;
@@ -1626,11 +2603,14 @@ pub fn compile(blocks: &[Block]) -> String {
         out += foot;
     }
     // состояние Do Once / FlipFlop — локальное для этого скрипта
-    let state: String = g.iter().filter_map(|b| match b.kind {
-        BlockKind::DoOnce => Some(format!("local _pn_once{}\n", b.id)),
-        BlockKind::FlipFlop => Some(format!("local _pn_flip{}\n", b.id)),
-        _ => None,
-    }).collect();
+    let state: String = g
+        .iter()
+        .filter_map(|b| match b.kind {
+            BlockKind::DoOnce => Some(format!("local _pn_once{}\n", b.id)),
+            BlockKind::FlipFlop => Some(format!("local _pn_flip{}\n", b.id)),
+            _ => None,
+        })
+        .collect();
     state + &out
 }
 
@@ -1657,12 +2637,15 @@ pub fn parse_block_exports(blocks: &[Block]) -> Vec<crate::lua::pp::ExportVar> {
             ex.ty = ty;
             ex.default = default;
         } else {
-            out.push(ExportVar { name: name.to_string(), ty, default });
+            out.push(ExportVar {
+                name: name.to_string(),
+                ty,
+                default,
+            });
         }
     }
     out
 }
-
 
 #[derive(Clone, Copy, Debug)]
 pub struct BlockDoc {

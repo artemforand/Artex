@@ -1,7 +1,7 @@
 //! Минимальный растеризатор TrueType (glyf, quad-кривые, составные глифы, cmap 4/12)
 //! с антиалиасингом по точному покрытию. Масштаб — как у stb_truetype:
 //! `px` = высота строки (ascent - descent).
-use std::collections::HashMap;
+use crate::core::hash::FastMap;
 
 #[derive(Default, Clone)]
 pub struct Glyph {
@@ -35,8 +35,8 @@ pub struct Font {
     hmtx: usize,
     cmap: usize,
     cmap_fmt: u16,
-    cache: HashMap<(u32, u32), Glyph>,
-    stroke_cache: HashMap<(u32, u32, u32), Glyph>,
+    cache: FastMap<(u32, u32), Glyph>,
+    stroke_cache: FastMap<(u32, u32, u32), Glyph>,
 }
 
 impl Default for Font {
@@ -55,28 +55,44 @@ impl Default for Font {
             hmtx: 0,
             cmap: 0,
             cmap_fmt: 0,
-            cache: HashMap::new(),
-            stroke_cache: HashMap::new(),
+            cache: FastMap::default(),
+            stroke_cache: FastMap::default(),
         }
     }
 }
 
 impl Font {
     fn u16(&self, o: usize) -> u32 {
-        if o + 2 > self.data.len() { 0 } else { u16::from_be_bytes([self.data[o], self.data[o + 1]]) as u32 }
+        if o + 2 > self.data.len() {
+            0
+        } else {
+            u16::from_be_bytes([self.data[o], self.data[o + 1]]) as u32
+        }
     }
     fn i16(&self, o: usize) -> i32 {
         self.u16(o) as u16 as i16 as i32
     }
     fn u32(&self, o: usize) -> u32 {
-        if o + 4 > self.data.len() { 0 } else { u32::from_be_bytes([self.data[o], self.data[o + 1], self.data[o + 2], self.data[o + 3]]) }
+        if o + 4 > self.data.len() {
+            0
+        } else {
+            u32::from_be_bytes([
+                self.data[o],
+                self.data[o + 1],
+                self.data[o + 2],
+                self.data[o + 3],
+            ])
+        }
     }
     fn u8(&self, o: usize) -> u32 {
         self.data.get(o).copied().unwrap_or(0) as u32
     }
 
     pub fn load(data: Vec<u8>) -> Font {
-        let mut f = Font { data, ..Default::default() };
+        let mut f = Font {
+            data,
+            ..Default::default()
+        };
         f.ok = f.init();
         f
     }
@@ -119,7 +135,11 @@ impl Font {
         self.asc = self.i16(hhea + 4) as f32;
         self.desc = self.i16(hhea + 6) as f32;
         let upem = self.u16(head + 18) as f32;
-        self.em = if upem >= 16.0 { upem } else { self.asc - self.desc };
+        self.em = if upem >= 16.0 {
+            upem
+        } else {
+            self.asc - self.desc
+        };
         self.num_hm = self.u16(hhea + 34);
         self.hmtx = hmtx;
         self.loca = loca;
@@ -143,7 +163,9 @@ impl Font {
                 best = Some((score, sub, fmt));
             }
         }
-        let Some((_, sub, fmt)) = best else { return false };
+        let Some((_, sub, fmt)) = best else {
+            return false;
+        };
         self.cmap = sub;
         self.cmap_fmt = fmt;
         self.asc != self.desc
@@ -200,11 +222,21 @@ impl Font {
             return None;
         }
         let (a, b) = if self.long_loca {
-            (self.u32(self.loca + gid as usize * 4) as usize, self.u32(self.loca + gid as usize * 4 + 4) as usize)
+            (
+                self.u32(self.loca + gid as usize * 4) as usize,
+                self.u32(self.loca + gid as usize * 4 + 4) as usize,
+            )
         } else {
-            (self.u16(self.loca + gid as usize * 2) as usize * 2, self.u16(self.loca + gid as usize * 2 + 2) as usize * 2)
+            (
+                self.u16(self.loca + gid as usize * 2) as usize * 2,
+                self.u16(self.loca + gid as usize * 2 + 2) as usize * 2,
+            )
         };
-        if b <= a { None } else { Some((self.glyf + a, self.glyf + b)) }
+        if b <= a {
+            None
+        } else {
+            Some((self.glyf + a, self.glyf + b))
+        }
     }
 
     fn advance(&self, gid: u32) -> f32 {
@@ -217,7 +249,9 @@ impl Font {
 
     /// Контуры глифа в единицах шрифта.
     fn outline(&self, gid: u32, depth: u32) -> Vec<Vec<Pt>> {
-        let Some((o, _)) = self.glyph_range(gid) else { return Vec::new() };
+        let Some((o, _)) = self.glyph_range(gid) else {
+            return Vec::new();
+        };
         let nc = self.i16(o);
         if nc >= 0 {
             self.simple(o, nc as usize)
@@ -288,7 +322,15 @@ impl Font {
             if e < s || e >= npts {
                 break;
             }
-            out.push((s..=e).map(|i| Pt { x: xs[i] as f32, y: ys[i] as f32, on: flags[i] & 1 != 0 }).collect());
+            out.push(
+                (s..=e)
+                    .map(|i| Pt {
+                        x: xs[i] as f32,
+                        y: ys[i] as f32,
+                        on: flags[i] & 1 != 0,
+                    })
+                    .collect(),
+            );
             s = e + 1;
         }
         out
@@ -390,8 +432,14 @@ impl Font {
 
     pub fn glyph(&mut self, c: char, px: i32) -> &Glyph {
         let key = (c as u32, px as u32);
+        // `render` берёт `&self`, поэтому `entry()` здесь не подходит (конфликт заимствований).
+        #[allow(clippy::map_entry)]
         if !self.cache.contains_key(&key) {
-            let g = if self.ok { self.render(c as u32, px) } else { Glyph::default() };
+            let g = if self.ok {
+                self.render(c as u32, px)
+            } else {
+                Glyph::default()
+            };
             self.cache.insert(key, g);
         }
         &self.cache[&key]
@@ -400,7 +448,10 @@ impl Font {
     fn render(&self, cp: u32, px: i32) -> Glyph {
         let gid = self.gid(cp);
         let sc = px as f32 / self.em;
-        let mut g = Glyph { adv: self.advance(gid) * sc, ..Default::default() };
+        let mut g = Glyph {
+            adv: self.advance(gid) * sc,
+            ..Default::default()
+        };
         let contours = self.outline(gid, 0);
         if contours.is_empty() {
             return g;
@@ -408,7 +459,14 @@ impl Font {
         // в пиксели, ось Y вниз
         let mut polys: Vec<Vec<(f32, f32)>> = Vec::new();
         for c in &contours {
-            let pts: Vec<Pt> = c.iter().map(|p| Pt { x: p.x * sc, y: -p.y * sc, on: p.on }).collect();
+            let pts: Vec<Pt> = c
+                .iter()
+                .map(|p| Pt {
+                    x: p.x * sc,
+                    y: -p.y * sc,
+                    on: p.on,
+                })
+                .collect();
             polys.push(flatten(&pts));
         }
         let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
@@ -433,7 +491,14 @@ impl Font {
             for i in 0..n {
                 let (ax, ay) = poly[i];
                 let (bx, by) = poly[(i + 1) % n];
-                draw_line(&mut acc, stride, w as usize, h as usize, (ax - ox as f32, ay - oy as f32), (bx - ox as f32, by - oy as f32));
+                draw_line(
+                    &mut acc,
+                    stride,
+                    w as usize,
+                    h as usize,
+                    (ax - ox as f32, ay - oy as f32),
+                    (bx - ox as f32, by - oy as f32),
+                );
             }
         }
         let mut bmp = vec![0u8; (w * h) as usize];
@@ -460,7 +525,11 @@ fn flatten(pts: &[Pt]) -> Vec<(f32, f32)> {
     if n == 0 {
         return Vec::new();
     }
-    let mid = |a: Pt, b: Pt| Pt { x: (a.x + b.x) / 2.0, y: (a.y + b.y) / 2.0, on: true };
+    let mid = |a: Pt, b: Pt| Pt {
+        x: (a.x + b.x) / 2.0,
+        y: (a.y + b.y) / 2.0,
+        on: true,
+    };
     let first_on = pts.iter().position(|p| p.on);
     let (start, begin, count) = match first_on {
         Some(i) => (pts[i], i + 1, n - 1),
@@ -475,7 +544,10 @@ fn flatten(pts: &[Pt]) -> Vec<(f32, f32)> {
         for s in 1..=steps {
             let t = s as f32 / steps as f32;
             let u = 1.0 - t;
-            out.push((u * u * a.x + 2.0 * u * t * c.x + t * t * b.x, u * u * a.y + 2.0 * u * t * c.y + t * t * b.y));
+            out.push((
+                u * u * a.x + 2.0 * u * t * c.x + t * t * b.x,
+                u * u * a.y + 2.0 * u * t * c.y + t * t * b.y,
+            ));
         }
     };
     for k in 0..count {
@@ -507,7 +579,11 @@ fn draw_line(a: &mut [f32], stride: usize, w: usize, h: usize, p0: (f32, f32), p
     if p0.1 == p1.1 {
         return;
     }
-    let (dir, p0, p1) = if p0.1 < p1.1 { (1.0f32, p0, p1) } else { (-1.0f32, p1, p0) };
+    let (dir, p0, p1) = if p0.1 < p1.1 {
+        (1.0f32, p0, p1)
+    } else {
+        (-1.0f32, p1, p0)
+    };
     let dxdy = (p1.0 - p0.0) / (p1.1 - p0.1);
     let mut x = p0.0;
     let y0 = if p0.1 < 0.0 { 0 } else { p0.1 as usize };
@@ -558,7 +634,10 @@ fn draw_line(a: &mut [f32], stride: usize, w: usize, h: usize, p0: (f32, f32), p
 
 fn dilate_glyph(base: &Glyph, r: f32) -> Glyph {
     let pad = r.ceil() as i32 + 1;
-    let mut g = Glyph { adv: base.adv, ..Default::default() };
+    let mut g = Glyph {
+        adv: base.adv,
+        ..Default::default()
+    };
     if base.w <= 0 || base.h <= 0 {
         return g;
     }

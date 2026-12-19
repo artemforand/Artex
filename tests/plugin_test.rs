@@ -3,7 +3,8 @@ use pocketnodes::script::plugins::prepare;
 
 #[test]
 fn syntax_is_rewritten() {
-    assert!(preprocess("test = res:/plugins/test\ntest.start()").starts_with("test = plugin(\"res:/plugins/test\")"));
+    assert!(preprocess("test = res:/plugins/test\ntest.start()")
+        .starts_with("test = plugin(\"res:/plugins/test\")"));
     assert!(!preprocess("s = \"res:/plugins/test\"").contains("plugin(\""));
 }
 

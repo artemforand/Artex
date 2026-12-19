@@ -11,6 +11,10 @@ fn field_math() {
 #[test]
 fn keyboard_request_is_encoded() {
     use pocketnodes::platform::{android::encode_request, Request};
-    let b = encode_request(&Request::Inline { mode: "num", value: "84".into(), bottom: 0.5 });
+    let b = encode_request(&Request::Inline {
+        mode: "num",
+        value: "84".into(),
+        bottom: 0.5,
+    });
     assert_eq!(b, b"N\x1fnum\x1f0.5\x1f84");
 }

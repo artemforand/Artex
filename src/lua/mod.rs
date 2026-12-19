@@ -13,7 +13,11 @@ pub fn check_code(code: &str) -> Option<String> {
         Err(e) => {
             let e = e.strip_prefix("script:").unwrap_or(&e).to_string();
             match e.split_once(':') {
-                Some((line, rest)) if line.chars().all(|c| c.is_ascii_digit()) && !line.is_empty() => Some(format!("Строка {line}:{rest}")),
+                Some((line, rest))
+                    if line.chars().all(|c| c.is_ascii_digit()) && !line.is_empty() =>
+                {
+                    Some(format!("Строка {line}:{rest}"))
+                }
                 _ => Some(e),
             }
         }

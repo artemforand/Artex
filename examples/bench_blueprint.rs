@@ -6,7 +6,12 @@ use pocketnodes::scene::blocks::{Block, BlockKind};
 use pocketnodes::scene::{Node, Project};
 
 fn blk(kind: BlockKind, id: u32, x: f32, y: f32) -> Block {
-    Block { id, x, y, ..kind.default_block("self") }
+    Block {
+        id,
+        x,
+        y,
+        ..kind.default_block("self")
+    }
 }
 
 fn graph(copies: usize) -> Vec<Block> {
@@ -42,8 +47,14 @@ fn graph(copies: usize) -> Vec<Block> {
 }
 
 fn main() {
-    let copies: usize = std::env::args().nth(1).and_then(|v| v.parse().ok()).unwrap_or(6);
-    let n: u64 = std::env::args().nth(2).and_then(|v| v.parse().ok()).unwrap_or(300);
+    let copies: usize = std::env::args()
+        .nth(1)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(6);
+    let n: u64 = std::env::args()
+        .nth(2)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(300);
     let shot = std::env::args().nth(3).unwrap_or_default();
     let root = std::env::temp_dir().join("pn_bench_bp");
     let _ = std::fs::remove_dir_all(&root);
@@ -51,7 +62,11 @@ fn main() {
     let mut script = String::from("1 down 300 600\n");
     for f in 2..n {
         let t = f as f32 * 0.07;
-        script += &format!("{f} move {} {}\n", 300.0 + 200.0 * t.sin(), 600.0 + 150.0 * (t * 0.7).cos());
+        script += &format!(
+            "{f} move {} {}\n",
+            300.0 + 200.0 * t.sin(),
+            600.0 + 150.0 * (t * 0.7).cos()
+        );
     }
     if !shot.is_empty() {
         script += &format!("{} shot {shot}\n", n - 1);
@@ -59,9 +74,18 @@ fn main() {
     script += &format!("{n} end\n");
     let mut pf = Headless::new(720, 1280, &script, ".");
     let mut app = App::new(root.to_str().unwrap());
-    let mut node = Node { id: "simulator".into(), name: "simulator".into(), ..Default::default() };
+    let mut node = Node {
+        id: "simulator".into(),
+        name: "simulator".into(),
+        ..Default::default()
+    };
     node.blocks = graph(copies);
-    app.pr = Project { dir: root.to_str().unwrap().into(), start: "simulator".into(), nodes: vec![node], ..Default::default() };
+    app.pr = Project {
+        dir: root.to_str().unwrap().into(),
+        start: "simulator".into(),
+        nodes: vec![node],
+        ..Default::default()
+    };
     app.cur = "simulator".into();
     app.menu = false;
     app.blocks_open = true;
@@ -74,5 +98,10 @@ fn main() {
             pocketnodes::platform::Platform::skipped(&mut pf);
         }
     }
-    println!("{} узлов, {} кадров нарисовано, {:.2} мс/кадр", copies * 9, drawn, t.elapsed().as_secs_f64() * 1000.0 / drawn.max(1) as f64);
+    println!(
+        "{} узлов, {} кадров нарисовано, {:.2} мс/кадр",
+        copies * 9,
+        drawn,
+        t.elapsed().as_secs_f64() * 1000.0 / drawn.max(1) as f64
+    );
 }

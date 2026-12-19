@@ -4,18 +4,30 @@ use pocketnodes::scene::*;
 use pocketnodes::script::play::Play;
 
 fn node(id: &str, name: &str) -> Node {
-    Node { id: id.into(), name: name.into(), ..Default::default() }
+    Node {
+        id: id.into(),
+        name: name.into(),
+        ..Default::default()
+    }
 }
 
 fn ev(kind: BlockKind, id: u32) -> Block {
-    Block { id, ..kind.default_block("") }
+    Block {
+        id,
+        ..kind.default_block("")
+    }
 }
 
 #[test]
 fn go_finds_node_by_file_name_after_rename() {
     let mut n = node("node3", "node3");
     n.path = "nodes/simulator.tsene".into();
-    let p = Project { dir: std::env::temp_dir().to_str().unwrap().into(), start: "menu".into(), nodes: vec![node("menu", "menu"), n], ..Default::default() };
+    let p = Project {
+        dir: std::env::temp_dir().to_str().unwrap().into(),
+        start: "menu".into(),
+        nodes: vec![node("menu", "menu"), n],
+        ..Default::default()
+    };
     let pl = Play::new();
     pl.start(&p, "menu");
     let st = pl.st();
@@ -29,11 +41,23 @@ fn go_finds_node_by_file_name_after_rename() {
 #[test]
 fn pasted_element_keeps_its_name() {
     let mut n = node("n", "n");
-    n.elems = vec![Element { id: "text1".into(), ..Default::default() }, Element { id: "hero".into(), ..Default::default() }];
+    n.elems = vec![
+        Element {
+            id: "text1".into(),
+            ..Default::default()
+        },
+        Element {
+            id: "hero".into(),
+            ..Default::default()
+        },
+    ];
     assert_eq!(n.copy_id("button7"), "button7");
     assert_eq!(n.copy_id("text1"), "text2");
     assert_eq!(n.copy_id("hero"), "hero2");
-    n.elems.push(Element { id: "hero2".into(), ..Default::default() });
+    n.elems.push(Element {
+        id: "hero2".into(),
+        ..Default::default()
+    });
     assert_eq!(n.copy_id("hero"), "hero3");
 }
 
@@ -48,7 +72,13 @@ fn blueprint_exec_and_data_wires_compile() {
     no.a = "мало".into();
     let mut add = ev(BlockKind::AddVar, 5);
     add.a = "score".into();
-    let cmp = Block { id: 6, a: "score + 1".into(), b: "3".into(), c: ">".into(), ..BlockKind::DCompare.default_block("") };
+    let cmp = Block {
+        id: 6,
+        a: "score + 1".into(),
+        b: "3".into(),
+        c: ">".into(),
+        ..BlockKind::DCompare.default_block("")
+    };
     tap.out[0] = 2;
     br.out = [3, 4, 5];
     br.ins[0] = 6;
@@ -91,7 +121,10 @@ fn old_flat_blocks_migrate_to_graph() {
     assert_eq!(g.len(), 4); // End исчезает
     assert!(g.iter().all(|b| b.id != 0));
     let code = compile(&flat);
-    let (a, b) = (code.find("for _i").unwrap(), code.find("self.text").unwrap());
+    let (a, b) = (
+        code.find("for _i").unwrap(),
+        code.find("self.text").unwrap(),
+    );
     assert!(a < b && code[a..b].contains("end"), "{code}");
 }
 
@@ -107,8 +140,17 @@ fn lua_sets_more_inspector_props_and_errors_go_to_console() {
     .unwrap();
     let mut n = node("menu", "menu");
     n.script = "nodes/menu/menu.lua".into();
-    n.elems = vec![Element { id: "b".into(), ty: ElemType::Button, ..Default::default() }];
-    let p = Project { dir: dir.to_str().unwrap().into(), start: "menu".into(), nodes: vec![n], ..Default::default() };
+    n.elems = vec![Element {
+        id: "b".into(),
+        ty: ElemType::Button,
+        ..Default::default()
+    }];
+    let p = Project {
+        dir: dir.to_str().unwrap().into(),
+        start: "menu".into(),
+        nodes: vec![n],
+        ..Default::default()
+    };
     pocketnodes::core::log::clear();
     let pl = Play::new();
     pl.start(&p, "menu");
@@ -117,8 +159,16 @@ fn lua_sets_more_inspector_props_and_errors_go_to_console() {
     assert!(!e.editor_visible);
     assert_eq!(e.script, "a.lua");
     let lines = pocketnodes::core::log::entries();
-    assert!(lines.iter().any(|l| l.text.contains("привет консоль")), "{lines:?}");
-    assert!(lines.iter().any(|l| l.level == pocketnodes::core::log::Level::Error), "{lines:?}");
+    assert!(
+        lines.iter().any(|l| l.text.contains("привет консоль")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.level == pocketnodes::core::log::Level::Error),
+        "{lines:?}"
+    );
 }
 
 #[test]
@@ -136,7 +186,12 @@ fn graph_survives_save_and_load() {
     let c = ev(BlockKind::DRand, 3);
     let mut n = node("menu", "menu");
     n.blocks = vec![a, b, c];
-    let p = Project { dir: dir.to_str().unwrap().into(), start: "menu".into(), nodes: vec![n], ..Default::default() };
+    let p = Project {
+        dir: dir.to_str().unwrap().into(),
+        start: "menu".into(),
+        nodes: vec![n],
+        ..Default::default()
+    };
     assert!(pocketnodes::scene::io::save_project(&p));
     let q = pocketnodes::scene::io::load_project(dir.to_str().unwrap()).unwrap();
     let bl = &q.nodes[0].blocks;
@@ -171,7 +226,14 @@ fn one_line_conditions_like_rust() {
 
 #[test]
 fn old_if_fields_become_one_line() {
-    let mut b = Block { kind: BlockKind::If, a: "score".into(), b: ">".into(), c: "3".into(), id: 1, ..Default::default() };
+    let mut b = Block {
+        kind: BlockKind::If,
+        a: "score".into(),
+        b: ">".into(),
+        c: "3".into(),
+        id: 1,
+        ..Default::default()
+    };
     pocketnodes::scene::blocks::upgrade_if(&mut b);
     assert_eq!(b.a, "{score} > 3");
     assert!(b.b.is_empty() && b.c.is_empty());
@@ -195,8 +257,19 @@ fn kismet_style_blocks_compile() {
 #[test]
 fn container_wraps_rows_and_scrolls() {
     let mut n = node("n", "n");
-    let el = |id: &str, w: f32, h: f32, parent: &str| Element { id: id.into(), w, h, parent: parent.into(), ..Default::default() };
-    n.elems = vec![el("box", 220.0, 60.0, ""), el("a", 90.0, 40.0, "box"), el("b", 90.0, 40.0, "box"), el("c", 90.0, 40.0, "box")];
+    let el = |id: &str, w: f32, h: f32, parent: &str| Element {
+        id: id.into(),
+        w,
+        h,
+        parent: parent.into(),
+        ..Default::default()
+    };
+    n.elems = vec![
+        el("box", 220.0, 60.0, ""),
+        el("a", 90.0, 40.0, "box"),
+        el("b", 90.0, 40.0, "box"),
+        el("c", 90.0, 40.0, "box"),
+    ];
     n.elems[0].layout = true;
     assert_eq!(n.world_pos(2), (106.0, 8.0));
     assert_eq!(n.world_pos(3), (8.0, 56.0));
@@ -232,25 +305,49 @@ fn shared_node_after_both_branches_is_emitted_twice() {
 fn compare_takes_any_number_of_conditions_in_one_line() {
     use pocketnodes::scene::blocks::compare_tail;
     assert_eq!(compare_tail(""), None);
-    assert_eq!(compare_tail("&& {hp} > 3 || {x} == 2").unwrap(), "and hp > 3 or x == 2");
+    assert_eq!(
+        compare_tail("&& {hp} > 3 || {x} == 2").unwrap(),
+        "and hp > 3 or x == 2"
+    );
     // без ведущего знака — соединяем через «и»
-    assert_eq!(compare_tail("{hp} > 3 && !{dead}").unwrap(), "and hp > 3 and not dead");
+    assert_eq!(
+        compare_tail("{hp} > 3 && !{dead}").unwrap(),
+        "and hp > 3 and not dead"
+    );
     assert_eq!(compare_tail("or {a} != {b}").unwrap(), "or a ~= b");
 
     let mut t = ev(BlockKind::OnTap, 1);
     let mut f = ev(BlockKind::If, 2);
     let mut s = ev(BlockKind::SetText, 3);
     s.a = "ок".into();
-    let mut cmp = Block { id: 4, a: "score".into(), b: "3".into(), c: ">".into(), target: "&& {hp} <= 10 || {a} == {b} && {c} != 0".into(), ..BlockKind::DCompare.default_block("") };
+    let mut cmp = Block {
+        id: 4,
+        a: "score".into(),
+        b: "3".into(),
+        c: ">".into(),
+        target: "&& {hp} <= 10 || {a} == {b} && {c} != 0".into(),
+        ..BlockKind::DCompare.default_block("")
+    };
     t.out[0] = 2;
     f.out[0] = 3;
     f.ins[0] = 4;
     cmp.target = cmp.target.clone();
     let code = compile(&[t, f, s, cmp]);
-    assert!(code.contains("((score) > (3)) and hp <= 10 or a == b and c ~= 0"), "{code}");
+    assert!(
+        code.contains("((score) > (3)) and hp <= 10 or a == b and c ~= 0"),
+        "{code}"
+    );
     // собранный скрипт — корректный Lua
     let l = pocketnodes::lua::Lua::new();
-    let src = format!("score, hp, a, b, c = 5, 99, 1, 1, 7\nlocal r = {}\nreturn r", code.split("if ").nth(1).unwrap().split(" then").next().unwrap());
+    let src = format!(
+        "score, hp, a, b, c = 5, 99, 1, 1, 7\nlocal r = {}\nreturn r",
+        code.split("if ")
+            .nth(1)
+            .unwrap()
+            .split(" then")
+            .next()
+            .unwrap()
+    );
     assert!(l.load(&src, "t").is_ok(), "{src}");
 }
 
@@ -278,7 +375,13 @@ fn fps_mode_roundtrip_and_caps() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     for m in FpsMode::ALL {
-        let p = Project { dir: dir.to_str().unwrap().into(), start: "menu".into(), nodes: vec![node("menu", "menu")], fps: m, ..Default::default() };
+        let p = Project {
+            dir: dir.to_str().unwrap().into(),
+            start: "menu".into(),
+            nodes: vec![node("menu", "menu")],
+            fps: m,
+            ..Default::default()
+        };
         assert!(pocketnodes::scene::io::save_project(&p));
         let q = pocketnodes::scene::io::load_project(dir.to_str().unwrap()).unwrap();
         assert_eq!(q.fps, m);
@@ -287,7 +390,6 @@ fn fps_mode_roundtrip_and_caps() {
 
 /// Граф со скриншота: Повторить → (Готово) → Если → обе ветки задают переменную и ведут в ОДИН «Перейти на ноду».
 fn simulator_project(x: i64) -> Project {
-    use pocketnodes::scene::{Var, VarValue};
     let mut st = ev(BlockKind::OnStart, 1);
     let mut rep = ev(BlockKind::Repeat, 2);
     rep.a = "3".into();
@@ -315,7 +417,20 @@ fn simulator_project(x: i64) -> Project {
         dir: std::env::temp_dir().to_str().unwrap().into(),
         start: "simulator".into(),
         nodes: vec![sim, node("win", "win")],
-        vars: vec![Var { name: "x".into(), value: VarValue::Int(x) }, Var { name: "ticks".into(), value: VarValue::Int(0) }, Var { name: "result".into(), value: VarValue::Str(String::new()) }],
+        vars: vec![
+            Var {
+                name: "x".into(),
+                value: VarValue::Int(x),
+            },
+            Var {
+                name: "ticks".into(),
+                value: VarValue::Int(0),
+            },
+            Var {
+                name: "result".into(),
+                value: VarValue::Str(String::new()),
+            },
+        ],
         ..Default::default()
     }
 }
@@ -334,7 +449,6 @@ fn go_node_runs_after_repeat_done_on_both_branches() {
         assert_eq!(pl.st().cur, "win", "x={x}: переход на ноду не сработал");
     }
 }
-
 
 #[test]
 fn sequence_splits_many_outputs() {
@@ -436,10 +550,16 @@ fn any_parameter_accepts_variable_or_expression() {
     go.a = "={target_node}".into();
     go.b = "={fx}".into();
     let code = compile(&[s, sp, sv, vis, go]);
-    assert!(code.contains("_pn_tg(who)[tostring(prop)] = (val)"), "{code}");
+    assert!(
+        code.contains("_pn_tg(who)[tostring(prop)] = (val)"),
+        "{code}"
+    );
     assert!(code.contains("_G[\"slot_\" .. tostring(n)] = 5"), "{code}");
     assert!(code.contains("self.visible = _pn_bool(flag)"), "{code}");
-    assert!(code.contains("go(tostring(target_node), tostring(fx))"), "{code}");
+    assert!(
+        code.contains("go(tostring(target_node), tostring(fx))"),
+        "{code}"
+    );
 }
 
 #[test]
@@ -451,6 +571,12 @@ fn touch_events_can_target_another_object() {
     r.id = 2;
     r.target = "=who".into();
     let code = compile(&[e, r]);
-    assert!(code.contains("ready(\"btn2\").onBegan = function(ev)"), "{code}");
-    assert!(code.contains("_pn_tg(who).onRelease = function(x, y)"), "{code}");
+    assert!(
+        code.contains("ready(\"btn2\").onBegan = function(ev)"),
+        "{code}"
+    );
+    assert!(
+        code.contains("_pn_tg(who).onRelease = function(x, y)"),
+        "{code}"
+    );
 }

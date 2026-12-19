@@ -38,12 +38,32 @@ impl Headless {
                 continue;
             }
             let mut it = line.splitn(3, ' ');
-            let (Some(f), Some(n)) = (it.next(), it.next()) else { continue };
+            let (Some(f), Some(n)) = (it.next(), it.next()) else {
+                continue;
+            };
             if let Ok(frame) = f.parse() {
-                cmds.push(Cmd { frame, name: n.to_string(), rest: it.next().unwrap_or("").to_string() });
+                cmds.push(Cmd {
+                    frame,
+                    name: n.to_string(),
+                    rest: it.next().unwrap_or("").to_string(),
+                });
             }
         }
-        Headless { w, h, frame: 0, cmds, events: VecDeque::new(), results: VecDeque::new(), later: Vec::new(), fed: None, requests: Vec::new(), orientation: Orientation::Landscape, out_dir: out_dir.into(), done: false, last: (Vec::new(), 0, 0) }
+        Headless {
+            w,
+            h,
+            frame: 0,
+            cmds,
+            events: VecDeque::new(),
+            results: VecDeque::new(),
+            later: Vec::new(),
+            fed: None,
+            requests: Vec::new(),
+            orientation: Orientation::Landscape,
+            out_dir: out_dir.into(),
+            done: false,
+            last: (Vec::new(), 0, 0),
+        }
     }
 
     fn feed(&mut self) {
@@ -53,8 +73,15 @@ impl Headless {
         self.fed = Some(self.frame);
         let frame = self.frame;
         for c in self.cmds.iter().filter(|c| c.frame == frame) {
-            let nums: Vec<f32> = c.rest.split_whitespace().filter_map(|v| v.parse().ok()).collect();
-            let xy = (nums.first().copied().unwrap_or(0.0), nums.get(1).copied().unwrap_or(0.0));
+            let nums: Vec<f32> = c
+                .rest
+                .split_whitespace()
+                .filter_map(|v| v.parse().ok())
+                .collect();
+            let xy = (
+                nums.first().copied().unwrap_or(0.0),
+                nums.get(1).copied().unwrap_or(0.0),
+            );
             match c.name.as_str() {
                 "tap" => {
                     self.events.push_back(Ev::Down(xy.0, xy.1));
@@ -65,13 +92,23 @@ impl Headless {
                 "up" => self.events.push_back(Ev::Up(xy.0, xy.1)),
                 "res" => {
                     let kind = c.rest.chars().next().unwrap_or('T');
-                    let text: String = c.rest.chars().skip(2).collect::<String>().replace("\\n", "\n");
+                    let text: String = c
+                        .rest
+                        .chars()
+                        .skip(2)
+                        .collect::<String>()
+                        .replace("\\n", "\n");
                     self.results.push_back((kind, text));
                 }
                 _ => {}
             }
         }
-        let due: Vec<Ev> = self.later.iter().filter(|(f, _)| *f == frame).map(|(_, e)| *e).collect();
+        let due: Vec<Ev> = self
+            .later
+            .iter()
+            .filter(|(f, _)| *f == frame)
+            .map(|(_, e)| *e)
+            .collect();
         self.later.retain(|(f, _)| *f != frame);
         self.events.extend(due);
     }

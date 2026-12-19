@@ -6,11 +6,23 @@ use pocketnodes::script::play::Play;
 use std::fs;
 
 fn elem(id: &str, ty: ElemType) -> Element {
-    Element { id: id.into(), ty, w: 100.0, h: 40.0, ..Default::default() }
+    Element {
+        id: id.into(),
+        ty,
+        w: 100.0,
+        h: 40.0,
+        ..Default::default()
+    }
 }
 
 fn blk(kind: BlockKind, target: &str, a: &str, b: &str) -> Block {
-    Block { kind, target: target.into(), a: a.into(), b: b.into(), ..Default::default() }
+    Block {
+        kind,
+        target: target.into(),
+        a: a.into(),
+        b: b.into(),
+        ..Default::default()
+    }
 }
 
 fn setup(name: &str, script: &str, blocks: Vec<Block>) -> (String, Project) {
@@ -21,22 +33,54 @@ fn setup(name: &str, script: &str, blocks: Vec<Block>) -> (String, Project) {
     fs::create_dir_all(d.join("images")).unwrap();
     let dir = d.to_str().unwrap().to_string();
     for (f, c) in [("a.png", 0x0000FFu32), ("b.png", 0xFF0000u32)] {
-        png::save(&format!("{dir}/images/{f}"), &vec![0xFF00_0000 | c; 4 * 4], 4, 4).unwrap();
+        png::save(
+            &format!("{dir}/images/{f}"),
+            &[0xFF00_0000 | c; 4 * 4],
+            4,
+            4,
+        )
+        .unwrap();
     }
     fs::write(d.join("nodes/node1/node1.lua"), script).unwrap();
     let mut bar = elem("bar1", ElemType::Bar);
     bar.value = 100.0;
     let mut img = elem("img", ElemType::Image);
     img.text = "res/images/a.png".into();
-    let mut n1 = Node { id: "node1".into(), name: "node1".into(), script: "nodes/node1/node1.lua".into(), blocks, ..Default::default() };
-    n1.elems = vec![elem("text1", ElemType::Text), elem("button1", ElemType::Button), bar, img, elem("joy", ElemType::Joystick)];
+    let mut n1 = Node {
+        id: "node1".into(),
+        name: "node1".into(),
+        script: "nodes/node1/node1.lua".into(),
+        blocks,
+        ..Default::default()
+    };
+    n1.elems = vec![
+        elem("text1", ElemType::Text),
+        elem("button1", ElemType::Button),
+        bar,
+        img,
+        elem("joy", ElemType::Joystick),
+    ];
     n1.elems[1].y = 100.0;
-    let n2 = Node { id: "node2".into(), name: "node2".into(), elems: vec![elem("t2", ElemType::Text)], ..Default::default() };
+    let n2 = Node {
+        id: "node2".into(),
+        name: "node2".into(),
+        elems: vec![elem("t2", ElemType::Text)],
+        ..Default::default()
+    };
     let p = Project {
         dir: dir.clone(),
         start: "node1".into(),
         nodes: vec![n1, n2],
-        vars: vec![Var { name: "score".into(), value: VarValue::Int(5) }, Var { name: "hp".into(), value: VarValue::Int(100) }],
+        vars: vec![
+            Var {
+                name: "score".into(),
+                value: VarValue::Int(5),
+            },
+            Var {
+                name: "hp".into(),
+                value: VarValue::Int(100),
+            },
+        ],
         ..Default::default()
     };
     (dir, p)
@@ -174,7 +218,11 @@ ready("joy"):bind("dx", "jx")
 
 #[test]
 fn value_var_changes_fire_value_changed_from_engine() {
-    let (_d, mut p) = setup("vv", "n = 0\nready('bar1'):connect('value_changed', function(v) n += 1; last = v end)\n", vec![]);
+    let (_d, mut p) = setup(
+        "vv",
+        "n = 0\nready('bar1'):connect('value_changed', function(v) n += 1; last = v end)\n",
+        vec![],
+    );
     p.nodes[0].elems[2].value_var = "hp".into();
     let pl = Play::new();
     pl.start(&p, "node1");
@@ -210,10 +258,19 @@ tex_nil = ready("text1").texture == nil
     let pl = Play::new();
     pl.start(&p, "node1");
     assert_eq!(pl.error(), "");
-    assert_eq!(pl.text("{ok1} {ok2} {ok3} {tex_nil}"), "false false false true");
-    assert_eq!(pl.st().pr.nodes[0].find("img").unwrap().text, "res/images/b.png");
+    assert_eq!(
+        pl.text("{ok1} {ok2} {ok3} {tex_nil}"),
+        "false false false true"
+    );
+    assert_eq!(
+        pl.st().pr.nodes[0].find("img").unwrap().text,
+        "res/images/b.png"
+    );
     let pre = pl.drain_preload();
-    assert!(pre.contains(&"images/b.png".to_string()) && pre.contains(&"images/a.png".to_string()), "{pre:?}");
+    assert!(
+        pre.contains(&"images/b.png".to_string()) && pre.contains(&"images/a.png".to_string()),
+        "{pre:?}"
+    );
     assert!(pl.drain_preload().is_empty());
 }
 
@@ -234,8 +291,15 @@ fn new_blocks_compile_and_run() {
         blk(BlockKind::Bind, "joy", "dx", "jx"),
     ];
     let code = pocketnodes::scene::blocks::compile(&blocks);
-    assert!(pocketnodes::lua::check_code(&code).is_none(), "{code}\n{:?}", pocketnodes::lua::check_code(&code));
-    assert!(code.contains("watch(\"hp\", function(value, old)"), "{code}");
+    assert!(
+        pocketnodes::lua::check_code(&code).is_none(),
+        "{code}\n{:?}",
+        pocketnodes::lua::check_code(&code)
+    );
+    assert!(
+        code.contains("watch(\"hp\", function(value, old)"),
+        "{code}"
+    );
     assert!(code.contains("double = (value * 2)"), "{code}");
     assert!(code.contains("events:connect(\"ping\""), "{code}");
     assert!(code.contains("ready(\"bar1\"):watch(\"value\""), "{code}");
@@ -248,28 +312,51 @@ fn new_blocks_compile_and_run() {
     assert_eq!(pl.error(), "", "{code}");
     assert_eq!(pl.text("{double}"), "42");
     assert_eq!(pl.st().pr.nodes[0].find("text1").unwrap().text, "hp: {hp}");
-    assert_eq!(pl.st().pr.nodes[0].find("img").unwrap().text, "res/images/b.png");
+    assert_eq!(
+        pl.st().pr.nodes[0].find("img").unwrap().text,
+        "res/images/b.png"
+    );
     pl.exec("ready('bar1').value = 5").unwrap();
-    assert_eq!(pl.text("{pings}"), "1");   // OnPropChanged -> Emit -> OnSignal
+    assert_eq!(pl.text("{pings}"), "1"); // OnPropChanged -> Emit -> OnSignal
     pl.tap(5.0, 105.0);
     assert_eq!(pl.st().pr.nodes[0].find("text1").unwrap().alpha, 0.5);
 }
 
 #[test]
 fn block_expressions_with_equals_prefix() {
-    let b = |kind, a: &str, bb: &str| Block { kind, target: "self".into(), a: a.into(), b: bb.into(), ..Default::default() };
-    let code = pocketnodes::scene::blocks::compile(&[b(BlockKind::SetVar, "x", "=score + 1"), b(BlockKind::SetVar, "s", "привет"), b(BlockKind::SetText, "=hp .. '%'", "")]);
+    let b = |kind, a: &str, bb: &str| Block {
+        kind,
+        target: "self".into(),
+        a: a.into(),
+        b: bb.into(),
+        ..Default::default()
+    };
+    let code = pocketnodes::scene::blocks::compile(&[
+        b(BlockKind::SetVar, "x", "=score + 1"),
+        b(BlockKind::SetVar, "s", "привет"),
+        b(BlockKind::SetText, "=hp .. '%'", ""),
+    ]);
     assert!(code.contains("x = (score + 1)"), "{code}");
     assert!(code.contains("s = \"привет\""), "{code}");
     assert!(code.contains("self.text = tostring(hp .. '%')"), "{code}");
     // старые проекты: числа, bool и обычный текст компилируются как раньше
-    let old = pocketnodes::scene::blocks::compile(&[b(BlockKind::SetVar, "n", "10"), b(BlockKind::SetVar, "f", "true")]);
+    let old = pocketnodes::scene::blocks::compile(&[
+        b(BlockKind::SetVar, "n", "10"),
+        b(BlockKind::SetVar, "f", "true"),
+    ]);
     assert!(old.contains("n = 10") && old.contains("f = true"), "{old}");
 }
 
 #[test]
 fn blocks_roundtrip_through_save() {
-    let (dir, p) = setup("io", "", vec![blk(BlockKind::OnSignal, "events", "ping", ""), blk(BlockKind::SetTexture, "img", "res/images/b.png", "")]);
+    let (dir, p) = setup(
+        "io",
+        "",
+        vec![
+            blk(BlockKind::OnSignal, "events", "ping", ""),
+            blk(BlockKind::SetTexture, "img", "res/images/b.png", ""),
+        ],
+    );
     assert!(pocketnodes::scene::io::save_project(&p));
     let q = pocketnodes::scene::io::load_project(&dir).unwrap();
     assert_eq!(q.nodes[0].blocks.len(), 2);

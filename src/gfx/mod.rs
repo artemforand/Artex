@@ -39,7 +39,14 @@ mod tests {
         cv.resize(420, 120);
         cv.clear(Color::rgb(0x14151a));
         cv.text("Привет, мир! Счёт: 42", 10.0, 30.0, 26.0, Color::WHITE, 0);
-        cv.text("score += 1   {score}", 10.0, 80.0, 22.0, Color::rgb(0xe5c07b), 0);
+        cv.text(
+            "score += 1   {score}",
+            10.0,
+            80.0,
+            22.0,
+            Color::rgb(0xe5c07b),
+            0,
+        );
         let lit = cv.px.iter().filter(|&&p| p != cv.px[0]).count();
         assert!(lit > 800, "текст не нарисован: {lit}");
         cv.save_png("/tmp/pn_text.png").unwrap();
