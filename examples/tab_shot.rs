@@ -61,6 +61,12 @@ fn main() {
         std::fs::create_dir_all(demo.join("sounds")).unwrap();
         std::fs::write(demo.join("sounds/click.wav"), b"RIFF").unwrap();
     }
+    if scene.starts_with("menu") {
+        for n in ["Andbrawl", "Pixel Quest", "Space Race", "helper_bot"] {
+            cp(&demo, &root.join(n));
+        }
+        std::fs::write(root.join("helper_bot/bot.json"), "{}").unwrap();
+    }
     let script = "8 shot a.png\n20 shot b.png\n30 shot c.png\n40 shot d.png\n50 end\n";
     let mut pf = Headless::new(w, h, script, &out);
     let mut app = App::new(root.to_str().unwrap());
@@ -84,8 +90,26 @@ fn main() {
         }
         "console" => app.console_open = true,
         "menu" => app.menu = true,
+        "menu_sheet" => {
+            app.menu = true;
+            app.proj_sel = root.join("Andbrawl").to_string_lossy().to_string();
+        }
+        "menu_dlg" => {
+            app.menu = true;
+            app.new_proj_open = true;
+        }
+        "menu_toast" => {
+            app.menu = true;
+            app.note("Проект скопирован");
+        }
         "blocks" => app.blocks_open = true,
         "ps" => app.proj_settings_open = true,
+        "ps2" => {
+            app.proj_settings_open = true;
+            app.pr.show_console = false;
+            app.pr.text_rules = "число цвет=#ffcc00 размер=1.3; язык=ru шрифт=font.ttf".into();
+            app.pr.app_icon = "res/images/shop_icon.png".into();
+        }
         "lobby_play" => {
             app.playing = true;
             let s = app.pr.start.clone();

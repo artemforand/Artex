@@ -433,9 +433,9 @@ impl App {
         self.playing
             && !self.standalone
             && !self.hud_hidden
-            && (self.con_button_rect().contains(x, y)
-                || self.dev_hit(x, y)
-                || (self.play_con && self.con_panel_rect().contains(x, y)))
+            && ((self.pr.show_console && self.con_button_rect().contains(x, y))
+                || (self.pr.show_dots && self.dev_hit(x, y))
+                || (self.pr.show_console && self.play_con && self.con_panel_rect().contains(x, y)))
     }
 
     /// Мультитач: палец, начавший касание на консоли, целиком принадлежит ей.
@@ -463,10 +463,25 @@ impl App {
         if self.standalone || self.hud_hidden {
             return;
         }
+        // кнопки можно скрыть в настройках проекта
+        if !self.pr.show_console {
+            self.play_con = false;
+        }
+        if !self.pr.show_dots {
+            self.dev_menu = false;
+            self.dev_drag = false;
+        }
+        if !self.pr.show_console && !self.pr.show_dots {
+            return;
+        }
         let u = self.ui.u;
         self.ui.enabled = true;
         self.cv.identity();
         self.cv.reset_clip();
+        if !self.pr.show_console {
+            self.draw_device_dots();
+            return;
+        }
         if self.play_con {
             let r = self.con_panel_rect();
             self.draw_console_panel(r, true);
@@ -521,7 +536,9 @@ impl App {
         if self.play_con {
             self.con_err_seen = errs;
         }
-        self.draw_device_dots();
+        if self.pr.show_dots {
+            self.draw_device_dots();
+        }
     }
 
     /// Раз в кадр: при выходе из запуска открывает консоль, если появились новые ошибки.

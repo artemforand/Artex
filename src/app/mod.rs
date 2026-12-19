@@ -226,7 +226,19 @@ pub struct App {
     pub dir: String,
     pub message: String,
     pub doomed: String,
-    proj_sel: String,
+    pub proj_sel: String,
+    proj_query: String,
+    proj_filter: u8,
+    menu_t: f32,
+    menu_seen: f64,
+    sheet_t: f32,
+    sheet_key: String,
+    dlg_t: f32,
+    pub note_start: f64,
+    win_scr: u8,
+    win_t: f32,
+    win_close: bool,
+    win_snap: Vec<u32>,
     proj_cache: std::collections::HashMap<std::path::PathBuf, projects::Card>,
     pub pr: Project,
     pub menu: bool,
@@ -409,6 +421,18 @@ impl App {
             message: String::new(),
             doomed: String::new(),
             proj_sel: String::new(),
+            proj_query: String::new(),
+            proj_filter: 0,
+            menu_t: 0.0,
+            menu_seen: 0.0,
+            sheet_t: 0.0,
+            sheet_key: String::new(),
+            dlg_t: 0.0,
+            note_start: 0.0,
+            win_scr: 0,
+            win_t: 1.0,
+            win_close: false,
+            win_snap: Vec::new(),
             proj_cache: Default::default(),
             pr: Project::blank("", ""),
             menu: true,
@@ -586,6 +610,7 @@ impl App {
     pub fn note(&mut self, m: &str) {
         self.note_text = m.to_string();
         self.note_until = self.now + 2.8;
+        self.note_start = self.now;
     }
     pub fn at(&self, rel: &str) -> String {
         if rel.is_empty() {
@@ -1554,7 +1579,6 @@ impl App {
                 self.fsel.clear();
                 self.fdirty = true;
                 self.images.forget();
-                self.init_ratio();
                 let nodes = self.pr.nodes.clone();
                 nodes.iter().for_each(|n| self.ensure_node_dir(n));
                 self.sync_editor_vars();
@@ -1619,57 +1643,15 @@ impl App {
             .unwrap_or(self.pr.orientation)
     }
 
-    /// Соотношение сторон сцены: заданное проектом (одинаково на телефоне и планшете) или экрана устройства.
+    /// Соотношение сторон сцены — всегда как у экрана (или выбранного устройства предпросмотра).
     pub fn scene_ratio(&self, o: Orientation) -> f32 {
+        let _ = o;
         let (dw, dh) = if self.sim_active() {
             self.dev_wh(o)
         } else {
             (self.cv.w as f32, self.cv.h as f32)
         };
-        let dev = dw.max(dh) / dw.min(dh).max(1.0);
-        if o != Orientation::Auto && self.pr.ratio > 1.0 {
-            self.pr.ratio
-        } else {
-            dev
-        }
-    }
-
-    /// Старый проект без `ratio`: берём по самому дальнему элементу (чтобы ничего не обрезалось), иначе по этому экрану.
-    pub fn init_ratio(&mut self) {
-        if self.pr.ratio > 1.0 || self.cv.w < 2 || self.cv.h < 2 {
-            return;
-        }
-        let dev = self.cv.w.max(self.cv.h) as f32 / self.cv.w.min(self.cv.h) as f32;
-        let land = match self.pr.orientation {
-            Orientation::Landscape => true,
-            Orientation::Portrait => false,
-            Orientation::Auto => return,
-        };
-        let mut far = 0.0f32;
-        for n in &self.pr.nodes {
-            for e in n.elems.iter().filter(|e| e.parent.is_empty()) {
-                far = far.max(if land { e.x + e.w } else { e.y + e.h });
-            }
-        }
-        let need = (far / 360.0).clamp(1.0, 2.6);
-        let mut r = dev;
-        if need > dev * 1.02 {
-            r = [
-                4.0 / 3.0,
-                1.6,
-                16.0 / 9.0,
-                2.0,
-                19.5 / 9.0,
-                20.0 / 9.0,
-                21.0 / 9.0,
-                2.6,
-            ]
-            .into_iter()
-            .find(|c| *c >= need * 0.99)
-            .unwrap_or(2.6);
-        }
-        self.pr.ratio = r;
-        save_project(&self.pr);
+        dw.max(dh) / dw.min(dh).max(1.0)
     }
 
     fn orient_size(&self, o: Orientation) -> (f32, f32) {
@@ -1690,20 +1672,6 @@ impl App {
         self.pr.orientation = next;
         let (ow, oh) = self.orient_size(old_proj);
         let (nw, nh) = self.orient_size(next);
-        for n in &mut self.pr.nodes {
-            if n.orient.is_none() {
-                crate::scene::model::adapt_node_orientation(n, ow, oh, nw, nh);
-            }
-        }
-        self.last_auto_size = (0.0, 0.0);
-        self.save();
-    }
-
-    pub fn set_project_ratio(&mut self, next: f32) {
-        let o = self.pr.orientation;
-        let (ow, oh) = self.orient_size(o);
-        self.pr.ratio = next;
-        let (nw, nh) = self.orient_size(o);
         for n in &mut self.pr.nodes {
             if n.orient.is_none() {
                 crate::scene::model::adapt_node_orientation(n, ow, oh, nw, nh);
@@ -2212,6 +2180,9 @@ impl App {
                     self.py_busy = true;
                     self.py_status = msg.to_string();
                     self.note_text = msg.to_string();
+                    if self.now >= self.note_until {
+                        self.note_start = self.now;
+                    }
                     self.note_until = self.now + 10.0;
                     continue;
                 }
@@ -2425,6 +2396,11 @@ impl App {
                     dir: target_dir,
                 });
             }
+            return;
+        }
+        if what == "proj_search" {
+            self.proj_query = val.trim().to_string();
+            self.scroll_m = 0.0;
             return;
         }
         if what == "newproject" {
@@ -3138,9 +3114,6 @@ impl App {
             self.sel = None;
         }
         self.ui.begin(&self.cv);
-        if !self.menu && self.pr.ratio <= 1.0 {
-            self.init_ratio();
-        }
         self.compute_geo();
         if !self.menu && !self.playing && self.eff_orientation() == Orientation::Auto {
             let ni0 = self.node_idx();
@@ -3216,6 +3189,16 @@ impl App {
                 }
             }
             self.images.begin_frame();
+            // плавный переход при открытии/закрытии полноэкранных окон: запоминаем прошлый кадр
+            let scr = self.screen_id();
+            if scr != self.win_scr {
+                if !self.playing && self.cv.px.len() > 0 {
+                    self.win_snap = self.cv.snapshot();
+                    self.win_close = scr == 0;
+                    self.win_t = 0.0;
+                }
+                self.win_scr = scr;
+            }
             self.draw_main(dt);
             // поворачиваем экран только при запуске; в редакторе ориентацию задаёт система
             let o = if self.playing {
@@ -3270,6 +3253,82 @@ impl App {
         }
         let left = std::fs::read_dir(dir).map(|r| r.count()).unwrap_or(0);
         self.message = format!("Не удалось удалить папку целиком (осталось файлов: {left})");
+    }
+
+    /// Уведомление: плавно выезжает снизу с лёгким «пружинящим» эффектом и так же уходит.
+    pub(super) fn draw_toast(&mut self) {
+        let busy = self.py_busy;
+        if !(busy || self.now < self.note_until) {
+            return;
+        }
+        let (g, u) = (self.g, self.ui.u);
+        let t_in = ((self.now - self.note_start) as f32 / 0.38).clamp(0.0, 1.0);
+        let t_out = if busy {
+            1.0
+        } else {
+            ((self.note_until - self.now) as f32 / 0.3).clamp(0.0, 1.0)
+        };
+        self.busy_until = self.busy_until.max(self.now + 0.05);
+        let slide = (1.0 - ui::ease_out_back(t_in)) * 56.0 * u + (1.0 - ui::ease_out(t_out)) * 28.0 * u;
+        let a = (t_in * 2.0).min(1.0).min(ui::ease_out(t_out));
+        let note = if busy && !self.py_status.is_empty() {
+            self.py_status.clone()
+        } else {
+            self.note_text.clone()
+        };
+        self.cv.identity();
+        self.cv.reset_clip();
+        let tw = (g.w - 32.0 * u).min(420.0 * u);
+        let r = Rect::new((g.w - tw) / 2.0, g.h - 84.0 * u + slide, tw, 52.0 * u);
+        self.cv
+            .shadow(r.x, r.y + 3.0 * u, r.w, r.h, 16.0 * u, 14.0 * u, Color::rgba(0, (120.0 * a) as u8));
+        self.cv.fill_rect(r.x, r.y, r.w, r.h, ui::SNACK_BG.alpha(a), 16.0 * u);
+        let (ix, iy) = (r.x + 28.0 * u, r.cy());
+        self.cv.fill_circle(ix, iy, 13.0 * u, ui::ACC_FILL.alpha(a));
+        let ic = Color::WHITE.alpha(a);
+        if busy {
+            for k in -1..=1 {
+                self.cv.fill_circle(ix + k as f32 * 6.0 * u, iy, 1.8 * u, ic);
+            }
+        } else {
+            self.cv.line(ix - 5.0 * u, iy, ix - 1.5 * u, iy + 3.5 * u, 2.0 * u, ic);
+            self.cv.line(ix - 1.5 * u, iy + 3.5 * u, ix + 5.5 * u, iy - 4.0 * u, 2.0 * u, ic);
+        }
+        self.ui.label(
+            &mut self.cv,
+            Rect::new(r.x + 52.0 * u, r.y, r.w - 66.0 * u, r.h),
+            &note,
+            14.0 * u,
+            ui::SNACK_FG.alpha(a),
+            0,
+        );
+    }
+
+    /// Какое полноэкранное окно открыто (0 — основной редактор).
+    fn screen_id(&self) -> u8 {
+        if self.console_open {
+            1
+        } else if self.docs_open {
+            2
+        } else if self.files {
+            3
+        } else if self.add_open {
+            4
+        } else if self.blocks_open {
+            5
+        } else if self.font_pick {
+            6
+        } else if self.node_pick_mode != 0 {
+            7
+        } else if self.proj_settings_open {
+            8
+        } else if self.insp_open {
+            9
+        } else if self.vars_open {
+            10
+        } else {
+            0
+        }
     }
 
     fn draw_main(&mut self, _dt: f32) {
@@ -3630,6 +3689,18 @@ impl App {
         if self.num.as_ref().is_some_and(|n| Some(n.sel) != self.sel) {
             self.num = None;
         }
+        let win_anim = self.win_t < 1.0 && self.win_snap.len() == self.cv.px.len() && !self.playing;
+        let win_e = if win_anim {
+            self.win_t = (self.win_t + _dt / 0.30).min(1.0);
+            self.busy_until = self.now + 0.1;
+            ui::ease_out(self.win_t)
+        } else {
+            1.0
+        };
+        let win_dy = 0.07 * self.g.h;
+        if win_anim && !self.win_close {
+            self.cv.set_transform(1.0, 0.0, (1.0 - win_e) * win_dy);
+        }
         if self.console_open {
             self.draw_console();
         } else if self.docs_open {
@@ -3652,6 +3723,16 @@ impl App {
             self.in_column(|a| a.draw_vars());
         } else {
             self.draw_editor_panels(ni);
+        }
+        if win_anim {
+            self.cv.identity();
+            self.cv.reset_clip();
+            let dy = if self.win_close { (win_e * win_dy) as i32 } else { 0 };
+            let snap = std::mem::take(&mut self.win_snap);
+            self.cv.blend_snapshot(&snap, 1.0 - win_e, dy);
+            self.win_snap = snap;
+        } else if self.win_t >= 1.0 && !self.win_snap.is_empty() {
+            self.win_snap = Vec::new();
         }
         self.ui.enabled = true;
         if self.kb_open && self.num.is_none() {
@@ -3678,29 +3759,7 @@ impl App {
         if self.top_menu_open {
             self.draw_top_menu(ni);
         }
-        if self.py_busy || self.now < self.note_until {
-            let tw = (g.w - 24.0 * u).min(380.0 * u);
-            let r = Rect::new((g.w - tw) / 2.0, g.h - 56.0 * u, tw, 36.0 * u);
-            self.cv
-                .fill_rect(r.x, r.y, r.w, r.h, Color::rgba(0, 230), 10.0 * u);
-            if self.py_busy {
-                self.cv
-                    .stroke_rect(r.x, r.y, r.w, r.h, u, THEME.acc.alpha(0.75), 10.0 * u);
-            }
-            let note = if self.py_busy && !self.py_status.is_empty() {
-                self.py_status.clone()
-            } else {
-                self.note_text.clone()
-            };
-            self.ui.label(
-                &mut self.cv,
-                r.inset(8.0 * u),
-                &note,
-                12.5 * u,
-                THEME.text,
-                1,
-            );
-        }
+        self.draw_toast();
     }
 
     fn refresh_res_list(&mut self) {
@@ -4120,81 +4179,116 @@ impl App {
     fn draw_proj_settings(&mut self) {
         let (g, u) = (self.g, self.ui.u);
         self.cv.fill_rect(0.0, 0.0, g.w, g.h, THEME.bg, 0.0);
-        let top_h = 52.0 * u;
-        self.cv.fill_rect(0.0, 0.0, g.w, top_h, THEME.panel, 0.0);
-        self.ui.label(
-            &mut self.cv,
-            Rect::new(12.0 * u, 0.0, g.w - 130.0 * u, top_h),
-            "Настройки проекта",
-            17.0 * u,
-            THEME.text,
-            0,
-        );
-        let close_r = Rect::new(g.w - 112.0 * u, 8.0 * u, 100.0 * u, 36.0 * u);
-        if self
-            .ui
-            .button(&mut self.cv, close_r, "Закрыть", 0, true, 13.0 * u)
-        {
-            self.proj_settings_open = false;
-            return;
-        }
-
+        let top_h = 64.0 * u;
+        let lifted = self.scroll_ps > 2.0 * u;
         let area = Rect::new(
             8.0 * u,
-            top_h + 6.0 * u,
+            top_h,
             g.w - 16.0 * u,
-            (g.h - top_h - 12.0 * u).max(1.0),
+            (g.h - top_h - 4.0 * u).max(1.0),
         );
         self.ui.scroll(area, &mut self.scroll_ps, self.ps_h);
         self.cv.set_clip(area.x, area.y, area.w, area.h);
         let mut y = area.y + 4.0 * u - self.scroll_ps;
+        let x0 = area.x + 4.0 * u;
+        let iw = area.w - 8.0 * u;
 
-        let sec = |cv: &mut Canvas, y: &mut f32, title: &str| {
-            cv.text(
-                title,
-                area.x + 8.0 * u,
-                *y + 13.0 * u,
+        // заголовок раздела
+        let sec = |ui: &Ui, cv: &mut Canvas, y: &mut f32, title: &str| {
+            ui.section_title(cv, area.x, *y, title);
+            *y += 36.0 * u;
+        };
+        // сноска под группой
+        let note = |ui: &Ui, cv: &mut Canvas, y: &mut f32, text: &str| {
+            ui.label(
+                cv,
+                Rect::new(area.x + 16.0 * u, *y + 2.0 * u, area.w - 32.0 * u, 18.0 * u),
+                text,
                 11.5 * u,
-                THEME.acc,
+                THEME.dim,
                 0,
             );
             *y += 24.0 * u;
         };
-        let row =
-            |ui: &mut Ui, cv: &mut Canvas, y: &mut f32, k: &str, v: &str, col: Color| -> bool {
-                let r = Rect::new(area.x + 4.0 * u, *y, area.w - 8.0 * u, 40.0 * u);
-                *y += 44.0 * u;
-                cv.fill_rect(r.x, r.y, r.w, r.h, THEME.panel2, 12.0 * u);
-                let split = (r.w * 0.46).min(180.0 * u);
-                ui.label(
-                    cv,
-                    Rect::new(r.x + 12.0 * u, r.y, split, r.h),
-                    k,
-                    13.0 * u,
-                    THEME.dim,
-                    0,
-                );
-                ui.label(
-                    cv,
-                    Rect::new(r.x + split + 8.0 * u, r.y, r.w - split - 20.0 * u, r.h),
-                    v,
-                    13.0 * u,
-                    col,
-                    2,
-                );
-                ui.clicked(r)
-            };
+        // элемент списка со значением
+        let item = |ui: &Ui,
+                    cv: &mut Canvas,
+                    y: &mut f32,
+                    pos: (usize, usize),
+                    t: &str,
+                    sup: &str,
+                    v: &str,
+                    col: Color,
+                    sw: Option<Color>|
+         -> bool {
+            let h = ui.item_h(sup);
+            let r = Rect::new(x0, *y, iw, h);
+            *y += h + 2.0 * u;
+            ui.list_item(cv, area, r, pos, t, sup, v, col, sw)
+        };
+        // элемент с переключателем
+        let toggle = |ui: &Ui,
+                      cv: &mut Canvas,
+                      y: &mut f32,
+                      pos: (usize, usize),
+                      t: &str,
+                      sup: &str,
+                      on: bool|
+         -> bool {
+            let h = ui.item_h(sup);
+            let r = Rect::new(x0, *y, iw, h);
+            *y += h + 2.0 * u;
+            ui.switch_item(cv, area, r, pos, t, sup, on)
+        };
+        // элемент со степпером (− / +): 1 минус, 2 плюс, 3 нажатие на строку
+        let step_item = |ui: &Ui,
+                         cv: &mut Canvas,
+                         y: &mut f32,
+                         pos: (usize, usize),
+                         k: &str,
+                         v: &str|
+         -> u8 {
+            let r = Rect::new(x0, *y, iw, 56.0 * u);
+            *y += 58.0 * u;
+            ui.item_bg(cv, r, pos.0, pos.1, THEME.text);
+            let bw = 40.0 * u;
+            let p_r = Rect::new(r.x + r.w - 16.0 * u - bw, r.cy() - bw / 2.0, bw, bw);
+            let m_r = Rect::new(p_r.x - 8.0 * u - bw, p_r.y, bw, bw);
+            ui.label(
+                cv,
+                Rect::new(r.x + 16.0 * u, r.y, (m_r.x - r.x - 80.0 * u).max(40.0 * u), r.h),
+                k,
+                15.0 * u,
+                THEME.text,
+                0,
+            );
+            ui.label(
+                cv,
+                Rect::new(m_r.x - 76.0 * u, r.y, 68.0 * u, r.h),
+                v,
+                14.0 * u,
+                THEME.acc,
+                2,
+            );
+            let (m, p) = (ui.icon_btn(cv, m_r, "−"), ui.icon_btn(cv, p_r, "+"));
+            if area.contains(ui.p.sx, ui.p.sy) {
+                if m {
+                    return 1;
+                }
+                if p {
+                    return 2;
+                }
+                if ui.clicked(r) {
+                    return 3;
+                }
+            }
+            0
+        };
 
-        sec(&mut self.cv, &mut y, "ОСНОВНЫЕ (GODOT)");
+        // ---------- Основные ----------
+        sec(&self.ui, &mut self.cv, &mut y, "Основные");
         let eff_name = self.pr.effective_app_name();
-        if row(
-            &mut self.ui,
-            &mut self.cv,
-            &mut y,
-            "Имя игры (APK)",
-            &eff_name,
-            THEME.text,
-        ) {
+        if item(&self.ui, &mut self.cv, &mut y, (0, 4), "Имя игры (APK)", "", &eff_name, THEME.text, None) {
             self.ask("ps_app_name", "Имя приложения (APK)", &eff_name, false);
         }
         let start_name = self
@@ -4202,14 +4296,8 @@ impl App {
             .find(&self.pr.start)
             .map(|n| n.name.clone())
             .unwrap_or_else(|| self.pr.start.clone());
-        if row(
-            &mut self.ui,
-            &mut self.cv,
-            &mut y,
-            "Главная сцена",
-            &start_name,
-            THEME.acc,
-        ) && self.pr.nodes.len() > 1
+        if item(&self.ui, &mut self.cv, &mut y, (1, 4), "Главная сцена", "", &start_name, THEME.acc, None)
+            && self.pr.nodes.len() > 1
         {
             let idx = self.pr.find_idx(&self.pr.start).unwrap_or(0);
             let next = (idx + 1) % self.pr.nodes.len();
@@ -4217,72 +4305,75 @@ impl App {
             self.save();
         }
         let orient_t = self.pr.orientation.title().to_string();
-        if row(
-            &mut self.ui,
-            &mut self.cv,
-            &mut y,
-            "Ориентация",
-            &orient_t,
-            THEME.text,
-        ) {
+        if item(&self.ui, &mut self.cv, &mut y, (2, 4), "Ориентация", "", &orient_t, THEME.acc, None) {
             let next = self.pr.orientation.next();
             self.set_project_orientation(next);
         }
-
-        let ratio_t = ratio_title(self.pr.ratio);
-        if row(
-            &mut self.ui,
-            &mut self.cv,
-            &mut y,
-            "Соотношение сторон",
-            &ratio_t,
-            THEME.acc,
-        ) {
-            self.set_project_ratio(next_ratio(self.pr.ratio));
-        }
-        self.ui.label(
-            &mut self.cv,
-            Rect::new(area.x + 12.0 * u, y - 2.0 * u, area.w - 24.0 * u, 18.0 * u),
-            "Сцена одинаковая на телефоне и планшете: на другом экране вписывается с полосами.",
-            10.5 * u,
-            THEME.dim,
-            0,
-        );
-        y += 20.0 * u;
         let fps_t = self.pr.fps.title().to_string();
-        if row(
-            &mut self.ui,
+        if item(
+            &self.ui,
             &mut self.cv,
             &mut y,
+            (3, 4),
             "Частота кадров",
+            "Действует при запуске игры",
             &fps_t,
             THEME.acc,
+            None,
         ) {
             self.pr.fps = self.pr.fps.next();
             self.save();
             self.note(&format!("FPS проекта: {}", self.pr.fps.title()));
         }
-        self.ui.label(
-            &mut self.cv,
-            Rect::new(area.x + 12.0 * u, y - 2.0 * u, area.w - 24.0 * u, 18.0 * u),
-            "От устройства → 30 → 60 → 90 → 120 → Максимально. Действует при запуске игры.",
-            10.5 * u,
-            THEME.dim,
-            0,
-        );
-        y += 20.0 * u;
 
-        y += 6.0 * u;
-        sec(&mut self.cv, &mut y, "ANDROID / СБОРКА APK");
-        let eff_pkg = self.pr.effective_package_name();
-        if row(
-            &mut self.ui,
+        // ---------- Запуск игры ----------
+        y += 12.0 * u;
+        sec(&self.ui, &mut self.cv, &mut y, "Запуск игры");
+        let (sc, sd) = (self.pr.show_console, self.pr.show_dots);
+        if toggle(
+            &self.ui,
             &mut self.cv,
             &mut y,
-            "Пакет (ID)",
-            &eff_pkg,
-            THEME.text,
+            (0, 2),
+            "Консоль",
+            "Кнопка «>_» поверх игры: print и ошибки",
+            sc,
         ) {
+            self.pr.show_console = !sc;
+            if sc {
+                self.play_con = false;
+            }
+            self.save();
+        }
+        if toggle(
+            &self.ui,
+            &mut self.cv,
+            &mut y,
+            (1, 2),
+            "Кнопка «⋮»",
+            "Выбор устройства для предпросмотра",
+            sd,
+        ) {
+            self.pr.show_dots = !sd;
+            if sd {
+                self.dev_menu = false;
+            }
+            self.save();
+        }
+        note(
+            &self.ui,
+            &mut self.cv,
+            &mut y,
+            "Ошибки всё равно откроются в консоли после выхода из игры.",
+        );
+
+        // ---------- Android / APK ----------
+        y += 8.0 * u;
+        sec(&self.ui, &mut self.cv, &mut y, "Android и сборка APK");
+        let has_icon = !self.pr.app_icon.is_empty();
+        let n_apk = if has_icon { 4 } else { 3 };
+        let eff_pkg = self.pr.effective_package_name();
+        if item(&self.ui, &mut self.cv, &mut y, (0, n_apk), "Пакет (ID)", "", &eff_pkg, THEME.text, None) {
             self.ask(
                 "ps_pkg",
                 "Пакет Android (например com.artex.game)",
@@ -4291,74 +4382,58 @@ impl App {
             );
         }
         let eff_ver = self.pr.effective_version();
-        if row(
-            &mut self.ui,
-            &mut self.cv,
-            &mut y,
-            "Версия",
-            &eff_ver,
-            THEME.text,
-        ) {
+        if item(&self.ui, &mut self.cv, &mut y, (1, n_apk), "Версия", "", &eff_ver, THEME.text, None) {
             self.ask("ps_ver", "Версия приложения", &eff_ver, false);
         }
-        let icon_lbl = if self.pr.app_icon.is_empty() {
-            "по умолчанию".to_string()
-        } else {
+        let icon_lbl = if has_icon {
             self.pr
                 .app_icon
                 .rsplit('/')
                 .next()
                 .unwrap_or(&self.pr.app_icon)
                 .to_string()
+        } else {
+            "По умолчанию".to_string()
         };
-        if row(
-            &mut self.ui,
+        if item(
+            &self.ui,
             &mut self.cv,
             &mut y,
+            (2, n_apk),
             "Иконка (APK)",
+            "",
             &icon_lbl,
-            if self.pr.app_icon.is_empty() {
-                THEME.dim
-            } else {
-                THEME.acc
-            },
+            if has_icon { THEME.acc } else { THEME.dim },
+            None,
         ) {
             self.proj_settings_open = false;
             self.ask_pick("ps_app_icon");
         }
-        if !self.pr.app_icon.is_empty()
-            && row(
-                &mut self.ui,
+        if has_icon
+            && item(
+                &self.ui,
                 &mut self.cv,
                 &mut y,
+                (3, n_apk),
                 "Сбросить иконку",
+                "",
                 "По умолчанию",
                 THEME.danger,
+                None,
             )
         {
             self.pr.app_icon.clear();
             self.save();
             self.note("Иконка APK сброшена");
         }
-        let build_r = Rect::new(area.x + 4.0 * u, y + 2.0 * u, area.w - 8.0 * u, 42.0 * u);
-        y += 50.0 * u;
-        self.cv.fill_rect(
-            build_r.x,
-            build_r.y,
-            build_r.w,
-            build_r.h,
-            crate::app::ui::ACC_FILL,
-            build_r.h / 2.0,
-        );
-        self.ui.label(
-            &mut self.cv,
-            build_r,
-            "Собрать APK",
-            14.5 * u,
-            Color::WHITE,
-            1,
-        );
-        if self.ui.clicked(build_r) {
+        y += 10.0 * u;
+        let build_r = Rect::new(x0, y, iw, 52.0 * u);
+        y += 52.0 * u + 8.0 * u;
+        if self
+            .ui
+            .button(&mut self.cv, build_r, "Собрать APK", 1, true, 15.0 * u)
+            && area.contains(self.ui.p.sx, self.ui.p.sy)
+        {
             self.proj_settings_open = false;
             self.save();
             self.pending.push(Request::ExportApk {
@@ -4370,75 +4445,30 @@ impl App {
             });
         }
 
+        // ---------- Стили кусков текста ----------
         y += 8.0 * u;
-        sec(&mut self.cv, &mut y, "СТИЛИ КУСКОВ ТЕКСТА (ГЛОБАЛЬНО)");
-        let step_row_ps = |ui: &mut Ui, cv: &mut Canvas, y: &mut f32, k: &str, v: &str| -> u8 {
-            let r = Rect::new(area.x + 4.0 * u, *y, area.w - 8.0 * u, 40.0 * u);
-            *y += 44.0 * u;
-            cv.fill_rect(r.x, r.y, r.w, r.h, THEME.panel2, 12.0 * u);
-            let bw = 34.0 * u;
-            let gap = 4.0 * u;
-            let m_r = Rect::new(
-                r.x + r.w - 2.0 * bw - gap - 6.0 * u,
-                r.y + 4.0 * u,
-                bw,
-                r.h - 8.0 * u,
-            );
-            let p_r = Rect::new(r.x + r.w - bw - 6.0 * u, r.y + 4.0 * u, bw, r.h - 8.0 * u);
-            let split = (r.w * 0.42).min(160.0 * u);
-            let val_r = Rect::new(
-                r.x + split + 6.0 * u,
-                r.y,
-                (m_r.x - (r.x + split + 10.0 * u)).max(1.0),
-                r.h,
-            );
-            ui.label(
-                cv,
-                Rect::new(r.x + 12.0 * u, r.y, split, r.h),
-                k,
-                13.0 * u,
-                THEME.dim,
-                0,
-            );
-            ui.label(cv, val_r, v, 13.0 * u, THEME.text, 2);
-            cv.fill_rect(m_r.x, m_r.y, m_r.w, m_r.h, THEME.bg, 8.0 * u);
-            ui.label(cv, m_r, "−", 15.0 * u, THEME.text, 1);
-            cv.fill_rect(p_r.x, p_r.y, p_r.w, p_r.h, THEME.bg, 8.0 * u);
-            ui.label(cv, p_r, "+", 15.0 * u, THEME.text, 1);
-            if area.contains(ui.p.x, ui.p.y) {
-                if ui.clicked(m_r) {
-                    return 1;
-                }
-                if ui.clicked(p_r) {
-                    return 2;
-                }
-                if ui.clicked(r) {
-                    return 3;
-                }
-            }
-            0
-        };
+        sec(&self.ui, &mut self.cv, &mut y, "Стили кусков текста (глобально)");
         let pr_lines = self.proj_rule_lines();
         if pr_lines.is_empty() {
-            self.ui.label(
+            note(
+                &self.ui,
                 &mut self.cv,
-                Rect::new(area.x + 12.0 * u, y - 2.0 * u, area.w - 24.0 * u, 18.0 * u),
-                "Нет правил. Добавьте правило ниже — оно применится ко всем текстам проекта.",
-                11.0 * u,
-                THEME.dim,
-                0,
+                &mut y,
+                "Правил нет. Добавьте — применится ко всем текстам проекта.",
             );
-            y += 22.0 * u;
         }
         for (ri, line) in pr_lines.iter().enumerate() {
             let Some(rule) = crate::gfx::rich::parse_rules(line).into_iter().next() else {
-                if row(
-                    &mut self.ui,
+                if item(
+                    &self.ui,
                     &mut self.cv,
                     &mut y,
-                    &format!("Правило #{} (?)", ri + 1),
-                    line,
+                    (0, 1),
+                    &format!("Правило {} (?)", ri + 1),
+                    "Не удалось разобрать — нажмите, чтобы исправить",
+                    "",
                     THEME.danger,
+                    None,
                 ) {
                     self.ask(
                         &format!("proj_text_rule:{ri}"),
@@ -4447,27 +4477,38 @@ impl App {
                         false,
                     );
                 }
+                y += 10.0 * u;
                 continue;
             };
+            let is_lang = matches!(rule.kind, crate::gfx::rich::Kind::Lang(_));
+            let n_rule = if is_lang { 6 } else { 5 };
+            let mut k = 0usize;
             let col = rule.st.color.unwrap_or(THEME.text);
-            if row(
-                &mut self.ui,
+            if item(
+                &self.ui,
                 &mut self.cv,
                 &mut y,
-                &format!("Правило #{} · Вид", ri + 1),
+                (k, n_rule),
+                &format!("Правило {}", ri + 1),
+                "",
                 &format!("{}  ⟳", rule.kind.label()),
                 col,
+                None,
             ) {
                 self.proj_rule_edit(ri, |x| x.kind = crate::gfx::rich::next_kind(&x.kind));
             }
+            k += 1;
             if let crate::gfx::rich::Kind::Lang(ref lcode) = rule.kind {
-                if row(
-                    &mut self.ui,
+                if item(
+                    &self.ui,
                     &mut self.cv,
                     &mut y,
-                    "  Язык (код / свой)",
-                    &format!("{}  ✎", lcode),
+                    (k, n_rule),
+                    "Язык (код / свой)",
+                    "",
+                    &format!("{lcode}  ✎"),
                     THEME.acc,
+                    None,
                 ) {
                     self.ask(
                         &format!("proj_rule_lang:{ri}"),
@@ -4476,27 +4517,34 @@ impl App {
                         false,
                     );
                 }
+                k += 1;
             }
-            if row(
-                &mut self.ui,
+            if item(
+                &self.ui,
                 &mut self.cv,
                 &mut y,
-                "  Цвет",
+                (k, n_rule),
+                "Цвет",
+                "",
                 &rule
                     .st
                     .color
                     .map_or("как у текста".to_string(), |c| c.hex()),
                 col,
+                rule.st.color,
             ) {
                 self.proj_settings_open = false;
                 self.rule_proj = true;
                 self.palette = format!("proj_rule_color:{ri}");
             }
-            if row(
-                &mut self.ui,
+            k += 1;
+            if item(
+                &self.ui,
                 &mut self.cv,
                 &mut y,
-                "  Шрифт",
+                (k, n_rule),
+                "Шрифт",
+                "",
                 &rule
                     .st
                     .font
@@ -4507,6 +4555,7 @@ impl App {
                 } else {
                     THEME.dim
                 },
+                None,
             ) {
                 self.proj_settings_open = false;
                 self.rule_proj = true;
@@ -4514,10 +4563,11 @@ impl App {
                 self.font_pick = true;
                 self.scroll_fp = 0.0;
             }
+            k += 1;
             let zt = rule.st.size.map_or("×1".to_string(), |z| {
                 format!("×{}", (z * 100.0).round() / 100.0)
             });
-            match step_row_ps(&mut self.ui, &mut self.cv, &mut y, "  Размер", &zt) {
+            match step_item(&self.ui, &mut self.cv, &mut y, (k, n_rule), "Размер", &zt) {
                 1 => self.proj_rule_edit(ri, |x| {
                     x.st.size = Some((x.st.size.unwrap_or(1.0) - 0.1).max(0.3))
                 }),
@@ -4532,17 +4582,21 @@ impl App {
                 ),
                 _ => {}
             }
-            if row(
-                &mut self.ui,
+            k += 1;
+            if item(
+                &self.ui,
                 &mut self.cv,
                 &mut y,
-                "  Удалить правило",
+                (k, n_rule),
+                "Удалить правило",
+                "",
                 "✕",
                 THEME.danger,
+                None,
             ) {
                 self.proj_rule_remove(ri);
             }
-            y += 4.0 * u;
+            y += 10.0 * u;
         }
         let presets: [(&str, &str); 6] = [
             ("+ Текст", "текст цвет=#8ab4ff"),
@@ -4553,28 +4607,27 @@ impl App {
             ("Очистить все", ""),
         ];
         let cols = 3usize;
-        let gap = 6.0 * u;
-        let cw = (area.w - 8.0 * u - gap * (cols as f32 - 1.0)) / cols as f32;
-        let ch = 34.0 * u;
+        let gap = 8.0 * u;
+        let cw = (iw - gap * (cols as f32 - 1.0)) / cols as f32;
+        let ch = 36.0 * u;
         for (ci, (lbl, add)) in presets.iter().enumerate() {
             let col_i = ci % cols;
             let row_i = ci / cols;
             let cr = Rect::new(
-                area.x + 4.0 * u + col_i as f32 * (cw + gap),
+                x0 + col_i as f32 * (cw + gap),
                 y + row_i as f32 * (ch + gap),
                 cw,
                 ch,
             );
             let is_clear = ci == 5;
-            let bg = if is_clear {
-                THEME.danger.alpha(0.18)
-            } else {
-                THEME.panel2
-            };
             let tc = if is_clear { THEME.danger } else { THEME.acc };
-            self.cv.fill_rect(cr.x, cr.y, cr.w, cr.h, bg, 8.0 * u);
-            self.ui.label(&mut self.cv, cr, lbl, 11.5 * u, tc, 1);
-            if area.contains(self.ui.p.x, self.ui.p.y) && self.ui.clicked(cr) {
+            if self.ui.pressed_tap(cr) {
+                self.cv.fill_rect(cr.x, cr.y, cr.w, cr.h, tc.alpha(0.12), 10.0 * u);
+            }
+            self.cv
+                .stroke_rect(cr.x, cr.y, cr.w, cr.h, u, THEME.line, 10.0 * u);
+            self.ui.label(&mut self.cv, cr.inset(4.0 * u), lbl, 12.5 * u, tc, 1);
+            if area.contains(self.ui.p.sx, self.ui.p.sy) && self.ui.clicked(cr) {
                 if is_clear {
                     self.pr.text_rules.clear();
                 } else {
@@ -4590,17 +4643,16 @@ impl App {
         }
         y += 2.0 * (ch + gap) + 4.0 * u;
         let pr_cur = self.pr.text_rules.clone();
-        if row(
-            &mut self.ui,
+        if item(
+            &self.ui,
             &mut self.cv,
             &mut y,
-            "Правила строкой (вручную)",
-            if pr_cur.is_empty() {
-                "нет"
-            } else {
-                "изменить"
-            },
+            (0, 1),
+            "Правила строкой",
+            "Редактировать вручную",
+            if pr_cur.is_empty() { "нет" } else { "изменить" },
             THEME.dim,
+            None,
         ) {
             self.ask(
                 "proj_text_rules",
@@ -4610,52 +4662,30 @@ impl App {
             );
         }
 
-        y += 6.0 * u;
-        sec(&mut self.cv, &mut y, "ПАПКИ РЕСУРСОВ");
+        // ---------- Папки ресурсов ----------
+        y += 12.0 * u;
+        sec(&self.ui, &mut self.cv, &mut y, "Папки ресурсов");
         let paths = self.pr.paths.clone();
-        if row(
-            &mut self.ui,
-            &mut self.cv,
-            &mut y,
-            "Ноды",
-            &paths.nodes,
-            THEME.text,
-        ) {
+        if item(&self.ui, &mut self.cv, &mut y, (0, 4), "Ноды", "", &paths.nodes, THEME.text, None) {
             self.ask("path_nodes", "Папка нод", &paths.nodes, false);
         }
-        if row(
-            &mut self.ui,
-            &mut self.cv,
-            &mut y,
-            "Картинки",
-            &paths.images,
-            THEME.text,
-        ) {
+        if item(&self.ui, &mut self.cv, &mut y, (1, 4), "Картинки", "", &paths.images, THEME.text, None) {
             self.ask("path_images", "Папка картинок", &paths.images, false);
         }
-        if row(
-            &mut self.ui,
-            &mut self.cv,
-            &mut y,
-            "Звуки",
-            &paths.sounds,
-            THEME.text,
-        ) {
+        if item(&self.ui, &mut self.cv, &mut y, (2, 4), "Звуки", "", &paths.sounds, THEME.text, None) {
             self.ask("path_sounds", "Папка звуков", &paths.sounds, false);
         }
-        if row(
-            &mut self.ui,
-            &mut self.cv,
-            &mut y,
-            "Скрипты",
-            &paths.scripts,
-            THEME.text,
-        ) {
+        if item(&self.ui, &mut self.cv, &mut y, (3, 4), "Скрипты", "", &paths.scripts, THEME.text, None) {
             self.ask("path_scripts", "Папка скриптов", &paths.scripts, false);
         }
 
         self.ps_h = y + self.scroll_ps - area.y + 24.0 * u;
         self.cv.reset_clip();
+
+        // верхняя панель рисуется поверх прокручиваемого содержимого
+        if self.ui.top_app_bar(&mut self.cv, g.w, "Настройки проекта", lifted) {
+            self.proj_settings_open = false;
+        }
     }
 
     fn draw_ctx_menu(&mut self, ni: usize) {
@@ -4931,7 +4961,11 @@ impl App {
                 dots_r.cy() + k as f32 * 5.5 * u,
                 2.0 * u,
                 2.0 * u,
-                THEME.text,
+                if self.top_menu_open {
+                    ui::ON_ACC
+                } else {
+                    ui::ON_SEC_CONT
+                },
             );
         }
 
@@ -7738,17 +7772,6 @@ pub fn run(pf: &mut dyn Platform, root: &str) {
     }
 }
 
-/// Круг: как проект → Портрет → Альбом → Авто → как проект.
-const RATIOS: [(f32, &str); 7] = [
-    (4.0 / 3.0, "4:3"),
-    (1.6, "16:10"),
-    (16.0 / 9.0, "16:9"),
-    (2.0, "18:9"),
-    (19.5 / 9.0, "19.5:9"),
-    (20.0 / 9.0, "20:9"),
-    (21.0 / 9.0, "21:9"),
-];
-
 /// Перенос строки по словам под ширину `max_w` (слишком длинное слово режется по символам).
 fn wrap_text(cv: &mut Canvas, line: &str, size: f32, max_w: f32) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -7781,31 +7804,6 @@ fn wrap_text(cv: &mut Canvas, line: &str, size: f32, max_w: f32) -> Vec<String> 
         out.push(cur);
     }
     out
-}
-
-pub fn ratio_title(r: f32) -> String {
-    if r <= 1.0 {
-        return "по устройству".into();
-    }
-    match RATIOS.iter().find(|(v, _)| (v - r).abs() < 0.01) {
-        Some((_, n)) => n.to_string(),
-        None => format!("{r:.2}:1"),
-    }
-}
-
-pub fn next_ratio(r: f32) -> f32 {
-    if r <= 1.0 {
-        return RATIOS[0].0;
-    }
-    match RATIOS.iter().position(|(v, _)| (v - r).abs() < 0.01) {
-        Some(i) if i + 1 < RATIOS.len() => RATIOS[i + 1].0,
-        Some(_) => RATIOS[0].0,
-        None => RATIOS
-            .iter()
-            .find(|(v, _)| *v > r)
-            .map(|(v, _)| *v)
-            .unwrap_or(RATIOS[0].0),
-    }
 }
 
 pub fn next_node_orient(o: Option<Orientation>) -> Option<Orientation> {

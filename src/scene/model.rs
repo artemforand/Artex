@@ -854,8 +854,10 @@ pub struct Project {
     pub orientation: Orientation,
     /// Частота кадров при запуске игры.
     pub fps: FpsMode,
-    /// Соотношение сторон «длинная/короткая» окна игры (0 = по устройству). Сцена вписывается с полосами, а не меняет размер.
-    pub ratio: f32,
+    /// Показывать кнопку консоли «>_» поверх запущенной игры.
+    pub show_console: bool,
+    /// Показывать кнопку «⋮» (выбор устройства) поверх запущенной игры.
+    pub show_dots: bool,
     pub start: String,
     pub editor_cur: String,
     pub editor_tabs: Vec<String>,
@@ -876,7 +878,8 @@ impl Default for Project {
             dir: String::new(),
             orientation: Orientation::Landscape,
             fps: FpsMode::Device,
-            ratio: 0.0,
+            show_console: true,
+            show_dots: true,
             start: String::new(),
             editor_cur: String::new(),
             editor_tabs: Vec::new(),

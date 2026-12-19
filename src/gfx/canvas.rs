@@ -202,6 +202,33 @@ impl Canvas {
         self.px = vec![0xFF00_0000; (w.max(0) * h.max(0)) as usize];
         self.reset_clip();
     }
+    /// Копия текущего кадра (для плавных переходов между окнами).
+    pub fn snapshot(&self) -> Vec<u32> {
+        self.px.clone()
+    }
+
+    /// Накладывает снимок кадра поверх текущего с прозрачностью `alpha`, сдвинув его вниз на `dy` пикселей.
+    pub fn blend_snapshot(&mut self, snap: &[u32], alpha: f32, dy: i32) {
+        if snap.len() != self.px.len() || alpha <= 0.002 {
+            return;
+        }
+        let (w, h) = (self.w as usize, self.h as usize);
+        let a = (alpha.clamp(0.0, 1.0) * 256.0) as u32;
+        let ia = 256 - a;
+        for y in 0..h {
+            let sy = y as i32 - dy;
+            if sy < 0 || sy >= h as i32 {
+                continue;
+            }
+            let (d, s) = (&mut self.px[y * w..(y + 1) * w], &snap[sy as usize * w..(sy as usize + 1) * w]);
+            for (dp, sp) in d.iter_mut().zip(s) {
+                let (dv, sv) = (*dp, *sp);
+                let m = |sh: u32| ((((dv >> sh) & 255) * ia + ((sv >> sh) & 255) * a) >> 8) & 255;
+                *dp = (m(24) << 24) | (m(16) << 16) | (m(8) << 8) | m(0);
+            }
+        }
+    }
+
     pub fn clear(&mut self, c: Color) {
         let v = c.r as u32 | (c.g as u32) << 8 | (c.b as u32) << 16 | 0xFF00_0000;
         self.px.fill(v);

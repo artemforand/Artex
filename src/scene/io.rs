@@ -306,7 +306,8 @@ pub fn load_project(dir: &str) -> Result<Project, String> {
                 .unwrap_or_else(|| "landscape".into()),
         ),
         fps: FpsMode::parse(&l.field_str("fps").unwrap_or_default()),
-        ratio: l.field_num("ratio").unwrap_or(0.0) as f32,
+        show_console: l.field_bool("show_console").unwrap_or(true),
+        show_dots: l.field_bool("show_dots").unwrap_or(true),
         start: l.field_str("start").unwrap_or_default(),
         text_rules: l.field_str("text_rules").unwrap_or_default(),
         ..Default::default()
@@ -393,8 +394,11 @@ pub fn project_text(p: &Project) -> String {
     if p.fps != FpsMode::Device {
         o += &format!("  fps = {},\n", quote(p.fps.name()));
     }
-    if p.ratio > 1.0 {
-        o += &format!("  ratio = {},\n", (p.ratio * 1000.0).round() / 1000.0);
+    if !p.show_console {
+        o += "  show_console = false,\n";
+    }
+    if !p.show_dots {
+        o += "  show_dots = false,\n";
     }
     if !p.app_name.is_empty() {
         o += &format!("  app_name = {},\n", quote(&p.app_name));
